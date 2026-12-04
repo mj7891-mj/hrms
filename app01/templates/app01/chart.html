@@ -1,0 +1,551 @@
+{% extends 'app01/layout.html' %}
+{% load static %}
+
+{% block title %}数据统计{% endblock %}
+
+{% block css %}
+<style>
+    /* 顶部指标卡：答辩时一眼能看清 6 个数理统计核心指标 */
+    .stat-card {
+        background: #fff;
+        border: 1px solid #e3e3e3;
+        border-left: 3px solid #337ab7;
+        border-radius: 3px;
+        padding: 10px 12px;
+        margin-bottom: 12px;
+    }
+    .stat-card .stat-name { font-size: 12px; color: #888; }
+    .stat-card .stat-value { font-size: 20px; font-weight: 600; color: #2f4056; margin-top: 4px; }
+    .stat-card .stat-unit { font-size: 12px; color: #999; font-weight: normal; margin-left: 2px; }
+    /* 统计指标明细表：数值列等宽，便于对比 */
+    .stat-table td.stat-num { font-family: Consolas, "Courier New", monospace; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+
+    <!-- ===== 数据范围与统计口径 ===== -->
+    <div class="panel panel-default">
+        <div class="panel-heading">
+            <span class="h4">数据统计 · 数理统计</span>
+            <span class="pull-right text-muted" id="scopeInfo"></span>
+        </div>
+        <div class="panel-body">
+            <p class="text-muted" id="sampleInfo" style="margin-bottom: 10px;">
+                正在加载统计数据…
+            </p>
+
+            <!-- ===== KPI 指标卡（6 个） ===== -->
+            <div class="row">
+                <div class="col-md-2 col-sm-4 col-xs-6">
+                    <div class="stat-card">
+                        <div class="stat-name">统计员工数</div>
+                        <div class="stat-value"><span id="kpiEmployees">-</span><span class="stat-unit">人</span></div>
+                    </div>
+                </div>
+                <div class="col-md-2 col-sm-4 col-xs-6">
+                    <div class="stat-card">
+                        <div class="stat-name">实发工资均值</div>
+                        <div class="stat-value"><span id="kpiMean">-</span><span class="stat-unit">元</span></div>
+                    </div>
+                </div>
+                <div class="col-md-2 col-sm-4 col-xs-6">
+                    <div class="stat-card">
+                        <div class="stat-name">中位数</div>
+                        <div class="stat-value"><span id="kpiMedian">-</span><span class="stat-unit">元</span></div>
+                    </div>
+                </div>
+                <div class="col-md-2 col-sm-4 col-xs-6">
+                    <div class="stat-card">
+                        <div class="stat-name">标准差 σ</div>
+                        <div class="stat-value"><span id="kpiStd">-</span><span class="stat-unit">元</span></div>
+                    </div>
+                </div>
+                <div class="col-md-2 col-sm-4 col-xs-6">
+                    <div class="stat-card">
+                        <div class="stat-name">极差 R</div>
+                        <div class="stat-value"><span id="kpiRange">-</span><span class="stat-unit">元</span></div>
+                    </div>
+                </div>
+                <div class="col-md-2 col-sm-4 col-xs-6">
+                    <div class="stat-card">
+                        <div class="stat-name">变异系数 CV</div>
+                        <div class="stat-value"><span id="kpiCv">-</span><span class="stat-unit">%</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== 第一排：分布直方图 + 部门薪资对比 ===== -->
+    <div class="row">
+        <div class="col-md-7">
+            <div class="panel panel-default">
+                <div class="panel-heading collapse-toggle" data-toggle="collapse"
+                     data-target="#histBody" style="cursor: pointer;">
+                    <span>薪资分布直方图（含正态拟合）</span>
+                    <span class="pull-right text-muted" style="font-size: 12px;">
+                        <span class="toggle-hint">收起</span>
+                        <span class="glyphicon glyphicon-chevron-up toggle-icon"></span>
+                    </span>
+                </div>
+                <div id="histBody" class="collapse in">
+                    <div class="panel-body">
+                        <div id="cHist" style="width:100%;height:380px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-5">
+            <div class="panel panel-default">
+                <div class="panel-heading collapse-toggle" data-toggle="collapse"
+                     data-target="#departSalaryBody" style="cursor: pointer;">
+                    <span>各部门平均薪酬与离散程度</span>
+                    <span class="pull-right text-muted" style="font-size: 12px;">
+                        <span class="toggle-hint">收起</span>
+                        <span class="glyphicon glyphicon-chevron-up toggle-icon"></span>
+                    </span>
+                </div>
+                <div id="departSalaryBody" class="collapse in">
+                    <div class="panel-body">
+                        <div id="cDepartSalary" style="width:100%;height:380px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== 第二排：月度趋势 + 考勤构成 ===== -->
+    <div class="row">
+        <div class="col-md-7">
+            <div class="panel panel-default">
+                <div class="panel-heading collapse-toggle" data-toggle="collapse"
+                     data-target="#trendBody" style="cursor: pointer;">
+                    <span>各月实发工资趋势（含环比）</span>
+                    <span class="pull-right text-muted" style="font-size: 12px;">
+                        <span class="toggle-hint">收起</span>
+                        <span class="glyphicon glyphicon-chevron-up toggle-icon"></span>
+                    </span>
+                </div>
+                <div id="trendBody" class="collapse in">
+                    <div class="panel-body">
+                        <div id="cTrend" style="width:100%;height:340px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-5">
+            <div class="panel panel-default">
+                <div class="panel-heading collapse-toggle" data-toggle="collapse"
+                     data-target="#attendanceBody" style="cursor: pointer;">
+                    <span>考勤状态构成</span>
+                    <span class="pull-right text-muted" style="font-size: 12px;">
+                        <span class="toggle-hint">收起</span>
+                        <span class="glyphicon glyphicon-chevron-up toggle-icon"></span>
+                    </span>
+                </div>
+                <div id="attendanceBody" class="collapse in">
+                    <div class="panel-body">
+                        <div id="cAttendance" style="width:100%;height:340px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== 第三排：部门人数 + 指标明细表 ===== -->
+    <div class="row">
+        <div class="col-md-5">
+            <div class="panel panel-default">
+                <div class="panel-heading collapse-toggle" data-toggle="collapse"
+                     data-target="#departPeopleBody" style="cursor: pointer;">
+                    <span>各部门人数分布</span>
+                    <span class="pull-right text-muted" style="font-size: 12px;">
+                        <span class="toggle-hint">收起</span>
+                        <span class="glyphicon glyphicon-chevron-up toggle-icon"></span>
+                    </span>
+                </div>
+                <div id="departPeopleBody" class="collapse in">
+                    <div class="panel-body">
+                        <div id="cDepartPeople" style="width:100%;height:340px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-7">
+            <div class="panel panel-default">
+                <div class="panel-heading">指标明细（答辩看这张表即可讲完口径）</div>
+                <div class="panel-body" style="max-height: 340px; overflow-y: auto;">
+                    <table class="table table-bordered table-condensed table-striped stat-table">
+                        <thead>
+                        <tr>
+                            <th style="width: 38%;">指标</th>
+                            <th style="width: 27%;">数值</th>
+                            <th>含义</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr><td>样本量 n</td><td class="stat-num" id="stN">-</td><td>本月参与统计的发薪人数</td></tr>
+                        <tr><td>均值 μ</td><td class="stat-num" id="stMean">-</td><td>集中趋势，受极端值影响</td></tr>
+                        <tr><td>中位数</td><td class="stat-num" id="stMedian">-</td><td>抗异常值的集中趋势</td></tr>
+                        <tr><td>下四分位 Q1</td><td class="stat-num" id="stQ1">-</td><td>25% 分位点</td></tr>
+                        <tr><td>上四分位 Q3</td><td class="stat-num" id="stQ3">-</td><td>75% 分位点</td></tr>
+                        <tr><td>四分位距 IQR</td><td class="stat-num" id="stIqr">-</td><td>Q3 − Q1，衡量中间 50% 的跨度</td></tr>
+                        <tr><td>方差 σ²</td><td class="stat-num" id="stVar">-</td><td>样本方差（除以 n−1）</td></tr>
+                        <tr><td>标准差 σ</td><td class="stat-num" id="stStd">-</td><td>离散程度，与工资同单位</td></tr>
+                        <tr><td>最小值 / 最大值</td><td class="stat-num" id="stMinMax">-</td><td>样本两端</td></tr>
+                        <tr><td>极差 R</td><td class="stat-num" id="stRange">-</td><td>最大值 − 最小值</td></tr>
+                        <tr><td>变异系数 CV</td><td class="stat-num" id="stCv">-</td><td>σ / μ，去掉量纲的离散程度</td></tr>
+                        <tr><td>偏度</td><td class="stat-num" id="stSkew">-</td><td>0 对称，>0 右偏，&lt;0 左偏</td></tr>
+                        <tr><td>峰度（超额）</td><td class="stat-num" id="stKurt">-</td><td>0 接近正态，越大越尖</td></tr>
+                        <tr><td>部门均值极差</td><td class="stat-num" id="stDeptRange">-</td><td>最高部门均值 − 最低部门均值</td></tr>
+                        <tr><td>按时出勤率</td><td class="stat-num" id="stOnTime">-</td><td>按时记录 / 全部考勤记录</td></tr>
+                        <tr><td>迟到率</td><td class="stat-num" id="stLate">-</td><td>迟到记录 / 全部考勤记录</td></tr>
+                        <tr><td>缺勤率</td><td class="stat-num" id="stAbsent">-</td><td>缺勤记录 / 全部考勤记录</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block js %}
+<script src="{% static 'js/echarts.min.js' %}"></script>
+<script>
+    // 所有 ECharts 实例集中放这里，窗口缩放时统一 resize
+    var charts = {};
+
+    // 金额格式化：10650 -> ¥10,650.00
+    function fmtMoney(value) {
+        if (value === null || value === undefined) { return "-"; }
+        return Number(value).toLocaleString("zh-CN", {
+            minimumFractionDigits: 2, maximumFractionDigits: 2
+        });
+    }
+
+    // 普通数字格式化，保留指定位数
+    function fmtNum(value, digits) {
+        if (value === null || value === undefined) { return "-"; }
+        return Number(value).toFixed(digits === undefined ? 2 : digits);
+    }
+
+    // 往指定 id 的单元格写文本
+    function setText(id, text) {
+        $("#" + id).text(text);
+    }
+
+    $(function () {
+        initDepartPeople();   // 部门人数饼图
+        initSalaryTrend();    // 月度趋势折线
+        initStats();          // 数理统计（KPI + 直方图 + 部门对比 + 考勤）
+
+        // 浏览器窗口变化时，所有图表跟着缩放，避免被裁掉
+        $(window).resize(function () {
+            $.each(charts, function (key, chart) {
+                if (chart) { chart.resize(); }
+            });
+        });
+
+        // 折叠面板重新展开后容器宽度才恢复，必须 resize 一次，否则图表被压扁
+        $(document).on("shown.bs.collapse", ".collapse", function () {
+            $.each(charts, function (key, chart) {
+                if (chart) { chart.resize(); }
+            });
+        });
+    });
+
+    // ===== 图1：各部门人数分布（饼图） =====
+    function initDepartPeople() {
+        var chart = echarts.init(document.getElementById("cDepartPeople"));
+        charts.departPeople = chart;
+
+        $.ajax({
+            url: "/chart/depart/people/",
+            type: "get",
+            dataType: "json",
+            success: function (res) {
+                if (!res.status) { return; }
+                chart.setOption({
+                    tooltip: {trigger: "item", formatter: "{b}<br/>人数：{c}（{d}%）"},
+                    legend: {bottom: 0, type: "scroll"},
+                    series: [{
+                        name: "部门人数",
+                        type: "pie",
+                        radius: ["35%", "62%"],       // 环形，中间留白更清爽
+                        label: {formatter: "{b}\n{c} 人"},
+                        data: res.data
+                    }]
+                });
+            }
+        });
+    }
+
+    // ===== 图2：各月实发工资趋势（折线 + 环比） =====
+    function initSalaryTrend() {
+        var chart = echarts.init(document.getElementById("cTrend"));
+        charts.trend = chart;
+
+        $.ajax({
+            url: "/chart/salary/trend/",
+            type: "get",
+            dataType: "json",
+            success: function (res) {
+                if (!res.status) { return; }
+                var mom = res.mom || [];   // 环比增长率数组
+
+                chart.setOption({
+                    tooltip: {
+                        trigger: "axis",
+                        // 提示框里同时给出实发合计和环比，答辩时能讲“增长/下降”
+                        formatter: function (params) {
+                            var index = params[0].dataIndex;
+                            var rate = mom[index];
+                            var rateText = (rate === null || rate === undefined)
+                                ? "首月无环比"
+                                : "环比 " + (rate > 0 ? "+" : "") + rate + "%";
+                            return params[0].axisValue + "<br/>实发合计：¥" +
+                                fmtMoney(params[0].value) + "<br/>" + rateText;
+                        }
+                    },
+                    grid: {left: 70, right: 30, top: 40, bottom: 40},
+                    xAxis: {
+                        type: "category",
+                        boundaryGap: false,
+                        data: res.months
+                    },
+                    yAxis: {type: "value", name: "元", axisLabel: {formatter: "{value}"}},
+                    series: [{
+                        name: "实发合计",
+                        type: "line",
+                        smooth: true,
+                        symbolSize: 7,
+                        areaStyle: {opacity: 0.15},   // 面积填充，趋势更直观
+                        data: res.totals
+                    }]
+                });
+            }
+        });
+    }
+
+    // ===== 图3~5 + 指标卡：一次请求拿全部统计结果 =====
+    function initStats() {
+        $.ajax({
+            url: "/chart/stats/",
+            type: "get",
+            dataType: "json",
+            success: function (res) {
+                if (!res.status) {
+                    $("#sampleInfo").text(res.msg || "无统计数据");
+                    return;
+                }
+
+                // ---- 顶部说明：统计月份 + 数据范围，明确口径 ----
+                $("#scopeInfo").text(res.scope_label || "");
+                if (!res.month) {
+                    $("#sampleInfo").text("暂无薪资数据，请先在“薪资管理”中录入。");
+                } else {
+                    $("#sampleInfo").text(
+                        "统计口径：薪资月份 " + res.month +
+                        "，样本量 n = " + res.stats.n +
+                        "，考勤样本 " + res.attendance_rates.total + " 条；数据范围：" +
+                        (res.scope_label || "")
+                    );
+                }
+
+                fillKpi(res);
+                fillStatTable(res);
+                initHistogram(res.histogram);
+                initDepartSalary(res.depart_salary);
+                initAttendance(res.attendance);
+            },
+            error: function () {
+                $("#sampleInfo").text("统计数据加载失败，请刷新重试。");
+            }
+        });
+    }
+
+    // 顶部 6 个指标卡赋值
+    function fillKpi(res) {
+        var stats = res.stats || {};
+        setText("kpiEmployees", res.employee_count);
+        setText("kpiMean", res.month ? fmtMoney(stats.mean) : "-");
+        setText("kpiMedian", res.month ? fmtMoney(stats.median) : "-");
+        setText("kpiStd", res.month ? fmtMoney(stats.std) : "-");
+        setText("kpiRange", res.month ? fmtMoney(stats.range) : "-");
+        setText("kpiCv", res.month ? fmtNum(stats.cv) : "-");
+    }
+
+    // 指标明细表赋值（答辩时照这张表讲统计口径）
+    function fillStatTable(res) {
+        var stats = res.stats || {};
+        var rates = res.attendance_rates || {};
+
+        setText("stN", stats.n + " 人");
+        setText("stMean", "¥" + fmtMoney(stats.mean));
+        setText("stMedian", "¥" + fmtMoney(stats.median));
+        setText("stQ1", "¥" + fmtMoney(stats.q1));
+        setText("stQ3", "¥" + fmtMoney(stats.q3));
+        setText("stIqr", "¥" + fmtMoney(stats.iqr));
+        setText("stVar", fmtMoney(stats.variance));
+        setText("stStd", "¥" + fmtMoney(stats.std));
+        setText("stMinMax", "¥" + fmtMoney(stats.min) + " / ¥" + fmtMoney(stats.max));
+        setText("stRange", "¥" + fmtMoney(stats.range));
+        setText("stCv", fmtNum(stats.cv) + "%");
+        setText("stSkew", fmtNum(stats.skew, 3));
+        setText("stKurt", fmtNum(stats.kurtosis, 3));
+        setText("stDeptRange", "¥" + fmtMoney(res.depart_average_range));
+        setText("stOnTime", fmtNum(rates.on_time) + "%");
+        setText("stLate", fmtNum(rates.late) + "%");
+        setText("stAbsent", fmtNum(rates.absent) + "%");
+    }
+
+    // ===== 图3：薪资分布直方图 + 正态拟合曲线 =====
+    function initHistogram(histogram) {
+        var chart = echarts.init(document.getElementById("cHist"));
+        charts.hist = chart;
+
+        if (!histogram || !histogram.labels.length) {
+            chart.setOption({
+                title: {text: "暂无薪资数据", left: "center", top: "middle",
+                        textStyle: {color: "#999", fontSize: 14}}
+            });
+            return;
+        }
+
+        chart.setOption({
+            title: {
+                text: "实发工资分布",
+                subtext: "组距 " + histogram.width + " 元，组数 " + histogram.labels.length,
+                left: "center"
+            },
+            tooltip: {trigger: "axis", axisPointer: {type: "shadow"}},
+            legend: {bottom: 0, data: ["实际人数", "正态拟合"]},
+            grid: {left: 60, right: 30, top: 70, bottom: 60},
+            xAxis: {
+                type: "category",
+                data: histogram.labels,
+                // 分组标签较长，倾斜显示避免互相压住
+                axisLabel: {interval: 0, rotate: 20, fontSize: 11}
+            },
+            yAxis: {type: "value", name: "人数", minInterval: 1},
+            series: [
+                {
+                    name: "实际人数",
+                    type: "bar",
+                    barWidth: "55%",
+                    data: histogram.counts,
+                    itemStyle: {color: "#5470c6"},
+                    // 柱顶直接标数字，答辩不用鼠标悬停也能读出频数
+                    label: {show: true, position: "top", fontSize: 11}
+                },
+                {
+                    name: "正态拟合",
+                    type: "line",
+                    smooth: true,
+                    symbol: "none",
+                    data: histogram.normal,
+                    itemStyle: {color: "#ee6666"},
+                    lineStyle: {width: 2}
+                }
+            ]
+        });
+    }
+
+    // ===== 图4：各部门平均薪酬（柱）+ 标准差（折线） =====
+    function initDepartSalary(rows) {
+        var chart = echarts.init(document.getElementById("cDepartSalary"));
+        charts.departSalary = chart;
+
+        if (!rows || !rows.length) {
+            chart.setOption({
+                title: {text: "暂无部门薪资数据", left: "center", top: "middle",
+                        textStyle: {color: "#999", fontSize: 14}}
+            });
+            return;
+        }
+
+        var names = [];      // 部门名
+        var averages = [];   // 平均实发
+        var stds = [];       // 部门内标准差
+        $.each(rows, function (index, row) {
+            names.push(row.name);
+            averages.push(row.avg);
+            stds.push(row.std);
+        });
+
+        chart.setOption({
+            title: {
+                text: "部门薪酬对比",
+                subtext: "柱：平均实发（元）　折线：部门内标准差",
+                left: "center"
+            },
+            tooltip: {trigger: "axis", axisPointer: {type: "shadow"}},
+            legend: {bottom: 0, data: ["平均实发", "标准差"]},
+            grid: {left: 65, right: 40, top: 70, bottom: 60},
+            xAxis: {
+                type: "category",
+                data: names,
+                axisLabel: {interval: 0, rotate: 20, fontSize: 11}
+            },
+            // 两个系列同量级（都是元），共用一个 y 轴即可
+            yAxis: {type: "value", name: "元"},
+            series: [
+                {
+                    name: "平均实发",
+                    type: "bar",
+                    barWidth: "50%",
+                    data: averages,
+                    itemStyle: {color: "#91cc75"},
+                    label: {show: true, position: "top", fontSize: 11, formatter: "{c}"}
+                },
+                {
+                    name: "标准差",
+                    type: "line",
+                    symbolSize: 6,
+                    data: stds,
+                    itemStyle: {color: "#fac858"}
+                }
+            ]
+        });
+    }
+
+    // ===== 图5：考勤状态构成（饼图） =====
+    function initAttendance(rows) {
+        var chart = echarts.init(document.getElementById("cAttendance"));
+        charts.attendance = chart;
+
+        if (!rows || !rows.length) {
+            chart.setOption({
+                title: {text: "暂无考勤数据", left: "center", top: "middle",
+                        textStyle: {color: "#999", fontSize: 14}}
+            });
+            return;
+        }
+
+        // 固定颜色：按时=绿、迟到=黄、早退=橙、缺勤=红，颜色本身就有语义
+        var colorMap = {"按时": "#91cc75", "迟到": "#fac858", "早退": "#ee9a5f", "缺勤": "#ee6666"};
+
+        chart.setOption({
+            tooltip: {trigger: "item", formatter: "{b}<br/>{c} 条（{d}%）"},
+            legend: {bottom: 0},
+            series: [{
+                name: "考勤状态",
+                type: "pie",
+                radius: "58%",
+                label: {formatter: "{b}\n{d}%"},
+                data: $.map(rows, function (row) {
+                    return {
+                        name: row.name,
+                        value: row.value,
+                        itemStyle: {color: colorMap[row.name] || "#5470c6"}
+                    };
+                })
+            }]
+        });
+    }
+</script>
+{% endblock %}

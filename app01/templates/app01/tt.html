@@ -1,0 +1,116 @@
+{% extends 'app01/layout.html' %}
+{% load static %}
+
+{% block title %}头像预览{% endblock %}
+
+{% block content %}
+<div class="panel panel-default">
+    <div class="panel-heading">
+        <span class="h4">头像预览（XX 表）</span>
+        <div class="pull-right">
+            <a href="/upload/list/" class="btn btn-default btn-xs">原始上传</a>
+            <a href="/upload/form/" class="btn btn-default btn-xs">Form 上传</a>
+            <a href="/upload/modal/form/" class="btn btn-default btn-xs">ModelForm 上传</a>
+            <a href="/city/list/" class="btn btn-default btn-xs">城市列表</a>
+        </div>
+    </div>
+    <div class="panel-body">
+        <p class="text-muted">
+            点一下就选图：真正的 <code>input[type=file]</code> 被透明地盖在预览框上，
+            选完由 <code>FileReader</code> 在浏览器本地读成 DataURL 显示——这一步没有上传，
+            点“提交”才发到服务器。
+        </p>
+
+        <form method="post" enctype="multipart/form-data" class="form-horizontal"
+              style="max-width:640px;" novalidate>
+            {% csrf_token %}
+
+            <div class="form-group">
+                <label class="col-sm-3 control-label">头像</label>
+                <div class="col-sm-9">
+                    <div style="height:120px;width:120px;padding:2px;border:1px solid #ddd;position:relative;">
+                        <img id="previewImg" src="{% static 'img/default_avatar.png' %}"
+                             style="height:100%;width:100%;object-fit:cover;border:0;overflow:hidden;">
+                        <input id="avatarImg" name="image" type="file" accept="image/*"
+                               style="top:0;left:0;right:0;bottom:0;opacity:0;position:absolute;z-index:102;cursor:pointer;">
+                    </div>
+                    <span class="text-danger" style="font-size:12px;">{{ form.image.errors.0 }}</span>
+                    <p class="text-muted" style="font-size:12px;margin-top:8px;">
+                        支持 jpg / png / gif / webp / bmp，单张不超过 5MB
+                    </p>
+                </div>
+            </div>
+
+            {% for field in form %}
+                {% if field.name != 'image' %}
+                    <div class="form-group">
+                        <label class="col-sm-3 control-label">{{ field.label }}</label>
+                        <div class="col-sm-9">
+                            {{ field }}
+                            <span class="text-danger" style="font-size:12px;">{{ field.errors.0 }}</span>
+                        </div>
+                    </div>
+                {% endif %}
+            {% endfor %}
+
+            <div class="form-group">
+                <div class="col-sm-offset-3 col-sm-9">
+                    <button type="submit" class="btn btn-primary">提 交</button>
+                    <a href="/upload/list/" class="btn btn-default">返 回</a>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if latest %}
+<div class="panel panel-default">
+    <div class="panel-heading">
+        <span class="h4">最近一次上传</span>
+        <span class="text-muted" style="margin-left: 8px;">文件在 media/avatar/</span>
+        <div class="pull-right">
+            <button type="button" class="btn btn-default btn-xs collapse-toggle"
+                    data-toggle="collapse" data-target="#latestAvatarBody">
+                <span class="toggle-hint">收起</span>
+                <span class="glyphicon glyphicon-chevron-up toggle-icon"></span>
+            </button>
+        </div>
+    </div>
+    <div id="latestAvatarBody" class="collapse in">
+    <div class="panel-body">
+        <div class="row">
+            <div class="col-sm-3">
+                <img src="/media/{{ latest.image }}" alt="{{ latest.title }}"
+                     style="height:120px;width:120px;object-fit:cover;border:1px solid #ddd;">
+            </div>
+            <div class="col-sm-9">
+                <p style="margin-top:10px;"><strong>名称：</strong>{{ latest.title }}</p>
+                <p><strong>数据库里的 image 字段：</strong><span class="text-muted">{{ latest.image }}</span></p>
+                <p class="text-muted" style="font-size:12px;">
+                    FileField 只存相对路径，真实文件由 Django 存到 MEDIA_ROOT/avatar/ 下。
+                </p>
+            </div>
+        </div>
+    </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block js %}
+<script>
+    $(function () {
+        // 选图后立刻在本地预览，不经过服务器
+        $("#avatarImg").change(function () {
+            var fileObject = this.files[0];
+            if (!fileObject) { return; }
+
+            var reader = new FileReader();
+            reader.readAsDataURL(fileObject);
+            reader.onload = function (event) {
+                $("#previewImg")[0].src = event.target.result;
+            };
+        });
+    });
+</script>
+{% endblock %}

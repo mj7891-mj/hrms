@@ -1,0 +1,156 @@
+{% extends 'app01/layout.html' %}
+
+{% block title %}城市列表{% endblock %}
+
+{% block content %}
+<div class="panel panel-default">
+    <div class="panel-heading">
+        <span class="h4">城市列表</span>
+        <span class="text-muted" style="margin-left: 8px;">
+            共 {{ total_count }} 个城市 · 总人口 {{ total_population }}
+        </span>
+        <div class="pull-right">
+            <a href="/upload/list/" class="btn btn-default btn-xs">原始上传</a>
+            <a href="/upload/form/" class="btn btn-default btn-xs">Form 上传</a>
+            <a href="/upload/modal/form/" class="btn btn-default btn-xs">ModelForm 上传</a>
+            <a href="/upload/tt/" class="btn btn-default btn-xs">头像预览</a>
+            <button type="button" id="btnAdd" class="btn btn-success btn-xs">新建城市</button>
+        </div>
+    </div>
+    <div class="panel-body">
+        <p class="text-muted">
+            每个城市单独收起 / 展开：收起时只看名称和人口，展开后看 Logo 与数据库路径。
+            图片地址用 <code>/media/</code> 前缀访问，开发环境由 <code>urls.py</code> 的 media 路由提供。
+        </p>
+
+        {% for obj in queryset %}
+        <div class="panel panel-default" style="margin-bottom: 10px;">
+            <div class="panel-heading collapse-toggle" data-toggle="collapse"
+                 data-target="#city{{ obj.id }}" style="cursor: pointer;">
+                <span class="glyphicon glyphicon-chevron-down toggle-icon"></span>
+                <strong>{{ obj.name }}</strong>
+                <span class="text-muted">· 人口 {{ obj.count }} · ID {{ obj.id }}</span>
+                <span class="pull-right toggle-hint">展开</span>
+            </div>
+            <div id="city{{ obj.id }}" class="collapse">
+                <div class="panel-body">
+                    <div class="row">
+                        <div class="col-sm-4">
+                            <img src="/media/{{ obj.img }}" alt="{{ obj.name }}"
+                                 style="width:100%;height:160px;object-fit:cover;border:1px solid #ddd;">
+                        </div>
+                        <div class="col-sm-8">
+                            <p><strong>名称：</strong>{{ obj.name }}</p>
+                            <p><strong>人口：</strong>{{ obj.count }}</p>
+                            <p><strong>数据库 img 字段：</strong>
+                                <span class="text-muted" style="word-break: break-all;">{{ obj.img }}</span>
+                            </p>
+                            <p>
+                                <a href="/media/{{ obj.img }}" target="_blank">打开原图</a>
+                                <span class="text-muted" style="margin-left: 10px;font-size: 12px;">
+                                    FileField 只存相对路径，文件在 media/city/
+                                </span>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <div class="alert alert-info" style="margin-bottom: 0;">
+            还没有城市，点右上角“新建城市”上传一个试试。
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- ===== 新建城市（弹窗，Logo 异步上传） ===== -->
+<div class="modal fade" id="cityModal" tabindex="-1" role="dialog" aria-labelledby="cityModalLabel">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+                <h4 class="modal-title" id="cityModalLabel">新建城市</h4>
+            </div>
+            <div class="modal-body">
+                <form id="cityForm" novalidate enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label>名称</label>
+                        <input type="text" class="form-control" name="name" id="id_name" placeholder="请输入城市名称">
+                        <span class="text-danger error-msg" data-field="name"></span>
+                    </div>
+                    <div class="form-group">
+                        <label>人口</label>
+                        <input type="number" class="form-control" name="count" id="id_count" placeholder="请输入人口">
+                        <span class="text-danger error-msg" data-field="count"></span>
+                    </div>
+                    <div class="form-group">
+                        <label>Logo 图片</label>
+                        <input type="file" class="form-control" name="img" id="id_img" accept="image/*">
+                        <span class="text-danger error-msg" data-field="img"></span>
+                        <div id="imgPreview" style="margin-top:8px;"></div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">取 消</button>
+                <button id="btnSave" type="button" class="btn btn-primary">保 存</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    $(function () {
+        $("#btnAdd").click(function () {
+            $("#cityForm")[0].reset();
+            $("#imgPreview").html("");
+            $(".error-msg").text("");
+            $("#cityModalLabel").text("新建城市");
+            $("#cityModal").modal("show");
+        });
+
+        // 选图本地预览
+        $("#id_img").on("change", function () {
+            var file = this.files[0];
+            if (!file) { $("#imgPreview").html(""); return; }
+            var reader = new FileReader();
+            reader.onload = function (e) {
+                $("#imgPreview").html(
+                    '<img src="' + e.target.result + '" style="width:120px;height:80px;object-fit:cover;border:1px solid #ddd;">'
+                );
+            };
+            reader.readAsDataURL(file);
+        });
+
+        $("#btnSave").click(function () {
+            $(".error-msg").text("");
+            var formData = new FormData($("#cityForm")[0]);
+            $.ajax({
+                url: "/city/add/", type: "post",
+                data: formData,
+                processData: false, contentType: false,
+                dataType: "JSON",
+                success: function (res) {
+                    if (res.status) {
+                        $("#cityModal").modal("hide");
+                        location.reload();
+                    } else {
+                        if (res.errors) {
+                            $.each(res.errors, function (field, msg) {
+                                $(".error-msg[data-field='" + field + "']").text(msg);
+                            });
+                        }
+                        if (res.error) { alert(res.error); }
+                    }
+                }
+            });
+        });
+    });
+</script>
+{% endblock %}

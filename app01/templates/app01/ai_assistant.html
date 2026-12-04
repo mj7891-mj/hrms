@@ -1,0 +1,403 @@
+{% extends 'app01/layout.html' %}
+{% load static %}
+
+{% block title %}小杰 · 企业员工管理系统{% endblock %}
+
+{% block css %}
+<style>
+    .ai-chat-box {
+        height: 380px;
+        overflow-y: auto;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+        padding: 12px;
+        background: #fafafa;
+    }
+    .ai-msg {
+        margin-bottom: 12px;
+        display: flex;
+    }
+    .ai-msg.user { justify-content: flex-end; }
+    .ai-bubble {
+        max-width: 78%;
+        padding: 9px 13px;
+        border-radius: 10px;
+        white-space: pre-wrap;
+        word-break: break-word;
+        line-height: 1.6;
+    }
+    .ai-msg.user .ai-bubble { background: #337ab7; color: #fff; }
+    .ai-msg.assistant .ai-bubble { background: #fff; border: 1px solid #e0e0e0; }
+    .ai-out {
+        white-space: pre-wrap;
+        word-break: break-word;
+        background: #fff;
+        border: 1px solid #e5e5e5;
+        border-radius: 4px;
+        padding: 14px;
+        min-height: 160px;
+        line-height: 1.7;
+    }
+    .ai-meta { color: #888; font-size: 12px; margin-top: 6px; }
+    .ai-source { margin-right: 6px; }
+    .ai-empty { color: #aaa; text-align: center; padding-top: 120px; }
+    .kw-badge { margin-right: 4px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="panel panel-default">
+    <div class="panel-heading">
+        <span class="h4"><img src="{% static 'img/ai_avatar.png' %}" alt="小杰"
+                style="width:34px;height:34px;border-radius:50%;object-fit:cover;vertical-align:-10px;margin-right:8px;box-shadow:0 2px 6px rgba(15,23,42,.18);">小杰</span>
+        <span class="text-muted" style="margin-left:6px;">· AI 助手</span>
+        <span class="label label-info">当前账号：{{ scope_label }}</span>
+        {% if llm_configured %}
+        <span class="label label-success">已接入大模型：{{ model_name }}</span>
+        {% endif %}
+        <span class="text-muted pull-right">知识库条目：{{ knowledge_count }} 条</span>
+    </div>
+    <div class="panel-body">
+        <ul class="nav nav-tabs" role="tablist">
+            <li role="presentation" class="active"><a href="#tab-chat" aria-controls="tab-chat" role="tab" data-toggle="tab">多轮对话（T5/T7）</a></li>
+            <li role="presentation"><a href="#tab-jd" aria-controls="tab-jd" role="tab" data-toggle="tab">招聘 JD（T2）</a></li>
+            <li role="presentation"><a href="#tab-kb" aria-controls="tab-kb" role="tab" data-toggle="tab">制度问答（T3）</a></li>
+            <li role="presentation"><a href="#tab-review" aria-controls="tab-review" role="tab" data-toggle="tab">数据点评（T4）</a></li>
+        </ul>
+
+        <div class="tab-content" style="padding-top:18px;">
+            <!-- ============ 多轮对话 ============ -->
+            <div role="tabpanel" class="tab-pane fade in active" id="tab-chat">
+                <div class="row">
+                    <div class="col-md-9">
+                        <div class="ai-chat-box" id="chatBox">
+                            <div class="ai-msg assistant">
+                                <div class="ai-bubble">你好，我是小杰。可以问我公司制度（请假、报销、考勤），也可以连续追问，例如"那如果缺勤呢？"。回答会逐字流式输出。</div>
+                            </div>
+                        </div>
+                        <div class="input-group" style="margin-top:10px;">
+                            <input type="text" class="form-control" id="chatInput"
+                                   placeholder="输入问题，例如：迟到怎么扣款？  （回车发送）" maxlength="500">
+                            <span class="input-group-btn">
+                                <button class="btn btn-primary" id="btnChatSend" type="button">发送</button>
+                            </span>
+                        </div>
+                        <div class="ai-meta">
+                            最近对话：<span id="historyCount">{{ history_count }}</span> 条（最多保留 6 条上下文）
+                            <a href="javascript:void(0)" id="btnClearHistory" style="margin-left:10px;">清空对话历史</a>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="panel panel-default">
+                            <div class="panel-heading">试试这些问题</div>
+                            <div class="panel-body" style="font-size:13px;line-height:2;">
+                                <a href="javascript:void(0)" class="ask-sample">请假需要提前几天申请？</a><br>
+                                <a href="javascript:void(0)" class="ask-sample">那如果缺勤呢？</a><br>
+                                <a href="javascript:void(0)" class="ask-sample">出差报销需要哪些材料？</a><br>
+                                <a href="javascript:void(0)" class="ask-sample">迟到多久算严重违纪？</a><br>
+                                <a href="javascript:void(0)" class="ask-sample">本月工资什么时候发？</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============ 招聘 JD ============ -->
+            <div role="tabpanel" class="tab-pane fade" id="tab-jd">
+                <div class="row">
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label>岗位名称 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="jdTitle" placeholder="如：Python 后端开发工程师" maxlength="30">
+                        </div>
+                        <div class="form-group">
+                            <label>所属部门</label>
+                            <input type="text" class="form-control" id="jdDepart" placeholder="如：技术部" maxlength="30">
+                        </div>
+                        <div class="form-group">
+                            <label>岗位级别</label>
+                            <select class="form-control" id="jdLevel">
+                                <option>初级</option>
+                                <option selected>中级</option>
+                                <option>高级</option>
+                                <option>专家</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>补充要求（可选）</label>
+                            <textarea class="form-control" id="jdExtra" rows="3" placeholder="如：需要熟悉 MySQL、有 Django 项目经验" maxlength="300"></textarea>
+                        </div>
+                        <button class="btn btn-primary" id="btnJd" type="button">生成招聘 JD</button>
+                    </div>
+                    <div class="col-md-8">
+                        <div class="ai-out" id="jdOutput"><span class="text-muted">生成的 JD 会显示在这里（三段式提示词 + AJAX 渲染）。</span></div>
+                        <div class="ai-meta" id="jdMeta"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============ 制度问答 ============ -->
+            <div role="tabpanel" class="tab-pane fade" id="tab-kb">
+                <div class="row">
+                    <div class="col-md-5">
+                        <div class="form-group">
+                            <label>向制度知识库提问</label>
+                            <textarea class="form-control" id="kbQuestion" rows="4" maxlength="300"
+                                      placeholder="如：年假有几天？ 请事假需要谁审批？"></textarea>
+                        </div>
+                        <button class="btn btn-primary" id="btnKb" type="button">检索并回答</button>
+                        <p class="text-muted" style="margin-top:10px;">
+                            流程：问题分词 → SQL 关键词检索 → 命中制度注入提示词 → 大模型作答。
+                            资料中没有的内容会回答"不知道"。
+                        </p>
+                    </div>
+                    <div class="col-md-7">
+                        <div id="kbKeywords" style="margin-bottom:8px;"></div>
+                        <div class="ai-out" id="kbOutput"><span class="text-muted">回答与引用来源会显示在这里。</span></div>
+                        <div class="ai-meta" id="kbMeta"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============ 数据点评 ============ -->
+            <div role="tabpanel" class="tab-pane fade" id="tab-review">
+                <div class="row">
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label>选择员工（仅显示你有权限查看的人）</label>
+                            <select class="form-control" id="reviewEmployee" {% if is_self_scope %}disabled{% endif %}>
+                                {% for row in employee_rows %}
+                                <option value="{{ row.id }}">{{ row.name }}{% if row.depart %}（{{ row.depart }}）{% endif %}</option>
+                                {% empty %}
+                                <option value="">无可点评员工</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>统计月份</label>
+                            <select class="form-control" id="reviewMonth">
+                                {% for m in months %}
+                                <option value="{{ m }}" {% if m == current_month %}selected{% endif %}>{{ m }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <button class="btn btn-primary" id="btnReview" type="button">生成智能点评</button>
+                        <p class="text-muted" style="margin-top:10px;">只统计当前数据范围内的考勤与薪资，不会读取别人的数据。</p>
+                    </div>
+                    <div class="col-md-8">
+                        <div class="ai-out" id="reviewOutput"><span class="text-muted">点评结果会显示在这里。</span></div>
+                        <div class="ai-meta" id="reviewMeta"></div>
+                        <div style="margin-top:12px;">
+                            <a href="javascript:void(0)" id="toggleDataText" class="text-muted">查看注入给模型的原始数据 ▾</a>
+                            <pre id="reviewDataText" style="display:none;margin-top:8px;background:#fff;border:1px solid #eee;padding:10px;white-space:pre-wrap;"></pre>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    // ---------- 公共工具 ----------
+    function esc(text) {
+        // 统一转义，避免制度标题等数据里的 HTML 被当成标签执行
+        return $("<div>").text(text == null ? "" : String(text)).html();
+    }
+
+    function getCookie(name) {
+        var cookieValue = null;
+        if (document.cookie && document.cookie !== "") {
+            var cookies = document.cookie.split(";");
+            for (var i = 0; i < cookies.length; i++) {
+                var cookie = jQuery.trim(cookies[i]);
+                if (cookie.substring(0, name.length + 1) === (name + "=")) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    $.ajaxSetup({headers: {"X-CSRFToken": getCookie("csrftoken")}});
+
+    function postJSON(url, data, done) {
+        $.ajax({
+            url: url,
+            type: "post",
+            contentType: "application/json",
+            data: JSON.stringify(data),
+            dataType: "json",
+            success: done,
+            error: function (xhr) {
+                var msg = "请求失败，请稍后再试";
+                try { msg = JSON.parse(xhr.responseText).msg || msg; } catch (e) {}
+                alert(msg);
+            }
+        });
+    }
+
+    function bubble(role, text) {
+        var $msg = $("<div class='ai-msg " + role + "'><div class='ai-bubble'></div></div>");
+        $msg.find(".ai-bubble").text(text || "");
+        $("#chatBox").append($msg);
+        $("#chatBox").scrollTop($("#chatBox")[0].scrollHeight);
+        return $msg.find(".ai-bubble");
+    }
+
+    // ---------- T5/T7 多轮对话 + SSE 流式 ----------
+    var streaming = false;
+
+    function sendChat() {
+        if (streaming) { return; }
+        var text = $("#chatInput").val().trim();
+        if (!text) { return; }
+        $("#chatInput").val("");
+        bubble("user", text);
+
+        var $answer = bubble("assistant", "");
+        var full = "";
+        var mode = "offline";
+        var sourceNames = [];
+        streaming = true;
+        $("#btnChatSend").text("生成中…").prop("disabled", true);
+
+        fetch("/ai/chat/stream/", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": getCookie("csrftoken")
+            },
+            body: JSON.stringify({message: text})
+        }).then(function (response) {
+            if (!response.ok) {
+                throw new Error("HTTP " + response.status);
+            }
+            var reader = response.body.getReader();
+            var decoder = new TextDecoder("utf-8");
+            var buffer = "";
+
+            function read() {
+                return reader.read().then(function (result) {
+                    if (result.done) { return; }
+                    buffer += decoder.decode(result.value, {stream: true});
+                    var parts = buffer.split("\n\n");
+                    buffer = parts.pop();
+                    parts.forEach(function (part) {
+                        var line = part.trim();
+                        if (line.indexOf("data:") !== 0) { return; }
+                        var payload;
+                        try { payload = JSON.parse(line.slice(5).trim()); } catch (e) { return; }
+                        if (payload.meta) {
+                            mode = payload.meta.mode;
+                            if (payload.meta.sources && payload.meta.sources.length) {
+                                sourceNames = payload.meta.sources.map(function (s) { return s.title; });
+                            }
+                        } else if (payload.delta) {
+                            full += payload.delta;
+                            $answer.text(full);
+                            $("#chatBox").scrollTop($("#chatBox")[0].scrollHeight);
+                        } else if (payload.done) {
+                            if (!full && payload.answer) { full = payload.answer; $answer.text(full); }
+                            postJSON("/ai/chat/commit/", {answer: full}, function (res) {
+                                if (res.status) { $("#historyCount").text(res.history_len); }
+                            });
+                            var extra = sourceNames.length ? "参考制度：" + sourceNames.map(esc).join("、") : "";
+                            if (extra) {
+                                $answer.append("<div class='ai-meta'>" + esc(extra) + "</div>");
+                            }
+                        }
+                    });
+                    return read();
+                });
+            }
+            return read();
+        }).catch(function (err) {
+            $answer.text("【提示】对话请求失败：" + err.message);
+        }).finally(function () {
+            streaming = false;
+            $("#btnChatSend").text("发送").prop("disabled", false);
+        });
+    }
+
+    $("#btnChatSend").click(sendChat);
+    $("#chatInput").keydown(function (event) {
+        if (event.key === "Enter") { event.preventDefault(); sendChat(); }
+    });
+    $(".ask-sample").click(function () {
+        $("#chatInput").val($(this).text());
+        sendChat();
+    });
+    $("#btnClearHistory").click(function () {
+        postJSON("/ai/chat/clear/", {}, function (res) {
+            $("#historyCount").text("0");
+            $("#chatBox").html("<div class='ai-msg assistant'><div class='ai-bubble'>对话历史已清空，可以开始新的多轮对话。</div></div>");
+        });
+    });
+
+    // ---------- T2 招聘 JD ----------
+    $("#btnJd").click(function () {
+        var title = $("#jdTitle").val().trim();
+        if (!title) { alert("请先输入岗位名称"); return; }
+        var $btn = $(this).prop("disabled", true).text("生成中…");
+        $("#jdOutput").html("<span class='text-muted'>正在生成…</span>");
+        postJSON("/ai/jd/", {
+            job_title: title,
+            department: $("#jdDepart").val().trim(),
+            level: $("#jdLevel").val(),
+            extra: $("#jdExtra").val().trim()
+        }, function (res) {
+            if (res.status) {
+                $("#jdOutput").text(res.content);
+                $("#jdMeta").text("");
+            } else {
+                $("#jdOutput").text("【提示】" + res.msg);
+            }
+            $btn.prop("disabled", false).text("生成招聘 JD");
+        });
+    });
+
+    // ---------- T3 制度问答 ----------
+    $("#btnKb").click(function () {
+        var question = $("#kbQuestion").val().trim();
+        if (!question) { alert("请先输入问题"); return; }
+        $("#kbOutput").html("<span class='text-muted'>正在检索制度库…</span>");
+        postJSON("/ai/kb/", {question: question}, function (res) {
+            if (!res.status) { $("#kbOutput").text("【提示】" + res.msg); return; }
+            $("#kbOutput").text(res.answer);
+            var $kw = $("#kbKeywords").html("<span class='text-muted'>检索关键词：</span>");
+            (res.terms || []).forEach(function (term) {
+                $kw.append("<span class='label label-default kw-badge'>" + esc(term) + "</span>");
+            });
+            var $src = "";
+            (res.sources || []).forEach(function (doc) {
+                $src += "<span class='label label-info ai-source'>" + esc(doc.title) +
+                        "（命中分 " + esc(doc.score) + "）</span>";
+            });
+            $("#kbMeta").html((res.sources && res.sources.length) ? "引用来源：" + $src :
+                "知识库未命中任何制度条目（此时模型必须回答不知道）");
+        });
+    });
+
+    // ---------- T4 数据点评 ----------
+    $("#btnReview").click(function () {
+        var employeeId = $("#reviewEmployee").val();
+        var month = $("#reviewMonth").val();
+        if (!month) { alert("请选择统计月份"); return; }
+        $("#reviewOutput").html("<span class='text-muted'>正在读取数据并生成点评…</span>");
+        postJSON("/ai/review/", {employee_id: employeeId, month: month}, function (res) {
+            if (!res.status) { $("#reviewOutput").text("【提示】" + res.msg); return; }
+            $("#reviewOutput").text(res.answer);
+            $("#reviewMeta").text("对象：" + res.employee + "　月份：" + res.month);
+            $("#reviewDataText").text(res.data_text);
+        });
+    });
+
+    $("#toggleDataText").click(function () {
+        $("#reviewDataText").slideToggle(150);
+    });
+</script>
+{% endblock %}

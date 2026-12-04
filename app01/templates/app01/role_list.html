@@ -1,0 +1,188 @@
+{% extends 'app01/layout.html' %}
+
+{% block content %}
+<div class="panel panel-default">
+    <div class="panel-heading">
+        <span class="h4">角色列表</span>
+        <button type="button" id="btnAdd" class="btn btn-success btn-sm pull-right">新建角色</button>
+    </div>
+    <div class="panel-body">
+        <table class="table table-bordered table-hover">
+            <thead>
+            <tr>
+                <th>ID</th>
+                <th>角色名称</th>
+                <th>拥有权限</th>
+                <th>操作</th>
+            </tr>
+            </thead>
+            <tbody id="roleTbody">
+            {% for role in role_list %}
+            <tr uid="{{ role.id }}">
+                <td>{{ role.id }}</td>
+                <td class="col-title">{{ role.title }}</td>
+                <td>
+                    {% for perm in role.permissions.all %}
+                    <span class="label label-default">{{ perm.title }}</span>
+                    {% empty %}
+                    <span class="text-muted">暂无权限</span>
+                    {% endfor %}
+                </td>
+                <td>
+                    <button type="button" class="btn btn-primary btn-sm btn-edit">编辑</button>
+                    <button type="button" class="btn btn-danger btn-sm btn-delete">删除</button>
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-center text-muted">暂无数据</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ===== 新建 / 编辑 角色（共用弹窗） ===== -->
+<div class="modal fade" id="roleModal" tabindex="-1" role="dialog" aria-labelledby="roleModalLabel">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+                <h4 class="modal-title" id="roleModalLabel">新建角色</h4>
+            </div>
+            <div class="modal-body">
+                <form id="roleForm" novalidate>
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label>角色名称</label>
+                        <input type="text" class="form-control" name="title" id="id_title">
+                        <span class="text-danger error-msg" data-field="title"></span>
+                    </div>
+                    <div class="form-group">
+                        <label>拥有权限</label>
+                        <div class="checkbox">
+                            {% for perm in perm_list %}
+                            <label style="display:inline-block;margin-right:12px;">
+                                <input type="checkbox" name="permissions" value="{{ perm.id }}"> {{ perm.title }}
+                            </label>
+                            {% endfor %}
+                        </div>
+                        <span class="text-danger error-msg" data-field="permissions"></span>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">取 消</button>
+                <button id="btnSave" type="button" class="btn btn-primary">保 存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 删除确认 ===== -->
+<div class="modal fade" id="deleteModal" tabindex="-1" role="dialog" aria-labelledby="deleteModalLabel">
+    <div class="modal-dialog">
+        <div class="alert alert-danger alert-dismissible fade in" role="alert" style="margin:0;">
+            <h4 id="deleteModalLabel">是否确定删除？</h4>
+            <p style="margin: 10px 0;">删除后，该角色不可恢复。</p>
+            <p style="text-align: right;">
+                <button id="btnConfirmDelete" type="button" class="btn btn-danger">确 定</button>
+                <button type="button" class="btn btn-default" data-dismiss="modal">取 消</button>
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    var EDIT_ID, DELETE_ID;
+
+    $(function () {
+        $("#btnAdd").click(openAdd);
+        $("#btnSave").click(doSave);
+        $("#roleTbody").on("click", ".btn-edit", openEdit);
+        $("#roleTbody").on("click", ".btn-delete", function () {
+            DELETE_ID = $(this).closest("tr").attr("uid");
+            $("#deleteModal").modal("show");
+        });
+        $("#btnConfirmDelete").click(doDelete);
+    });
+
+    function clearErrors() { $(".error-msg").text(""); }
+
+    function openAdd() {
+        EDIT_ID = undefined;
+        $("#roleForm")[0].reset();
+        clearErrors();
+        $("#roleModalLabel").text("新建角色");
+        $("#roleModal").modal("show");
+    }
+
+    function openEdit() {
+        var $tr = $(this).closest("tr");
+        EDIT_ID = $tr.attr("uid");
+        clearErrors();
+        $.ajax({
+            url: "/role/detail/" + EDIT_ID + "/", type: "get",
+            dataType: "JSON",
+            success: function (res) {
+                if (res.status) {
+                    $("#id_title").val(res.data.title);
+                    // 回填勾选权限
+                    $("#roleForm input[name='permissions']").each(function () {
+                        $(this).prop("checked", res.data.permissions.indexOf(Number($(this).val())) >= 0);
+                    });
+                    $("#roleModalLabel").text("编辑角色");
+                    $("#roleModal").modal("show");
+                } else {
+                    alert(res.error || "角色不存在");
+                }
+            }
+        });
+    }
+
+    function doSave() {
+        clearErrors();
+        var url = EDIT_ID ? "/role/edit/" + EDIT_ID + "/" : "/role/add/";
+        $.ajax({
+            url: url, type: "post",
+            data: $("#roleForm").serialize(),
+            dataType: "JSON",
+            success: function (res) {
+                if (res.status) {
+                    $("#roleModal").modal("hide");
+                    location.reload();
+                } else {
+                    showErrors(res);
+                }
+            }
+        });
+    }
+
+    function doDelete() {
+        $.ajax({
+            url: "/role/delete/" + DELETE_ID + "/", type: "get",
+            dataType: "JSON",
+            success: function (res) {
+                if (res.status) {
+                    $("#deleteModal").modal("hide");
+                    location.reload();
+                } else {
+                    alert(res.error || "删除失败");
+                }
+            }
+        });
+    }
+
+    function showErrors(res) {
+        if (res.errors) {
+            $.each(res.errors, function (field, msg) {
+                $(".error-msg[data-field='" + field + "']").text(msg);
+            });
+        }
+        if (res.error) { alert(res.error); }
+    }
+</script>
+{% endblock %}

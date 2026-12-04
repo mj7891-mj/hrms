@@ -1,0 +1,230 @@
+{% extends 'app01/layout.html' %}
+
+{% block content %}
+<div class="panel panel-default">
+    <div class="panel-heading">
+        <form class="form-inline" method="get">
+            <div class="form-group">
+                <input type="month" class="form-control" name="month" value="{{ month }}">
+            </div>
+            <button type="submit" class="btn btn-primary">筛选</button>
+            <a href="/salary/list/" class="btn btn-default">重置</a>
+        </form>
+    </div>
+    <div class="panel-body">
+        {% if can_manage %}
+        <button type="button" id="btnAdd" class="btn btn-success" style="margin-bottom:10px;">新增薪资</button>
+        {% else %}
+        <div class="alert alert-info" style="margin-bottom:10px;">以下仅显示你本人的薪资记录（{{ scope_label }}）。</div>
+        {% endif %}
+        <table class="table table-bordered table-hover">
+            <thead>
+            <tr>
+                <th>ID</th>
+                <th>员工</th>
+                <th>月份</th>
+                <th>基本工资</th>
+                <th>奖金</th>
+                <th>扣款</th>
+                <th>实发工资</th>
+                <th>操作</th>
+            </tr>
+            </thead>
+            <tbody id="salTbody">
+            {% for sal in salary_list %}
+            <tr uid="{{ sal.id }}">
+                <td>{{ sal.id }}</td>
+                <td class="col-employee">{{ sal.employee.name }}</td>
+                <td class="col-month">{{ sal.month }}</td>
+                <td class="col-base">{{ sal.base_salary }}</td>
+                <td class="col-bonus">{{ sal.bonus }}</td>
+                <td class="col-deduction">{{ sal.deduction }}</td>
+                <td><strong>{{ sal.total }}</strong></td>
+                <td>
+                    {% if can_manage %}
+                    <button type="button" class="btn btn-primary btn-sm btn-edit">编辑</button>
+                    <button type="button" class="btn btn-danger btn-sm btn-delete">删除</button>
+                    {% else %}
+                    <span class="text-muted">只读</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="8" class="text-center text-muted">暂无数据</td></tr>
+            {% endfor %}
+            </tbody>
+            <tfoot>
+            <tr class="active">
+                <td colspan="6" class="text-right"><strong>实发工资总额：</strong></td>
+                <td colspan="2"><strong class="text-danger">{{ total_sum }}</strong></td>
+            </tr>
+            </tfoot>
+        </table>
+
+        {% if page_string %}
+        <nav class="text-center">
+            <ul class="pagination">{{ page_string }}</ul>
+        </nav>
+        {% endif %}
+    </div>
+</div>
+
+<!-- ===== 新增 / 编辑 薪资（共用弹窗） ===== -->
+<div class="modal fade" id="salModal" tabindex="-1" role="dialog" aria-labelledby="salModalLabel">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+                <h4 class="modal-title" id="salModalLabel">新增薪资</h4>
+            </div>
+            <div class="modal-body">
+                <form id="salForm" novalidate>
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label>员工</label>
+                        <select class="form-control" name="employee" id="id_employee">
+                            {% for emp in employee_list %}
+                            <option value="{{ emp.id }}">{{ emp.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="text-danger error-msg" data-field="employee"></span>
+                    </div>
+                    <div class="form-group">
+                        <label>月份</label>
+                        <input type="month" class="form-control" name="month" id="id_month">
+                        <span class="text-danger error-msg" data-field="month"></span>
+                    </div>
+                    <div class="row">
+                        <div class="col-xs-4">
+                            <div class="form-group">
+                                <label>基本工资</label>
+                                <input type="number" step="0.01" class="form-control" name="base_salary" id="id_base_salary">
+                                <span class="text-danger error-msg" data-field="base_salary"></span>
+                            </div>
+                        </div>
+                        <div class="col-xs-4">
+                            <div class="form-group">
+                                <label>奖金</label>
+                                <input type="number" step="0.01" class="form-control" name="bonus" id="id_bonus">
+                                <span class="text-danger error-msg" data-field="bonus"></span>
+                            </div>
+                        </div>
+                        <div class="col-xs-4">
+                            <div class="form-group">
+                                <label>扣款</label>
+                                <input type="number" step="0.01" class="form-control" name="deduction" id="id_deduction">
+                                <span class="text-danger error-msg" data-field="deduction"></span>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">取 消</button>
+                <button id="btnSave" type="button" class="btn btn-primary">保 存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 删除确认 ===== -->
+<div class="modal fade" id="deleteModal" tabindex="-1" role="dialog" aria-labelledby="deleteModalLabel">
+    <div class="modal-dialog">
+        <div class="alert alert-danger alert-dismissible fade in" role="alert" style="margin:0;">
+            <h4 id="deleteModalLabel">是否确定删除？</h4>
+            <p style="margin: 10px 0;">删除后，该薪资记录不可恢复。</p>
+            <p style="text-align: right;">
+                <button id="btnConfirmDelete" type="button" class="btn btn-danger">确 定</button>
+                <button type="button" class="btn btn-default" data-dismiss="modal">取 消</button>
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    var EDIT_ID, DELETE_ID;
+
+    $(function () {
+        $("#btnAdd").click(openAdd);
+        $("#btnSave").click(doSave);
+        $("#salTbody").on("click", ".btn-edit", openEdit);
+        $("#salTbody").on("click", ".btn-delete", function () {
+            DELETE_ID = $(this).closest("tr").attr("uid");
+            $("#deleteModal").modal("show");
+        });
+        $("#btnConfirmDelete").click(doDelete);
+    });
+
+    function clearErrors() { $(".error-msg").text(""); }
+
+    function openAdd() {
+        EDIT_ID = undefined;
+        $("#salForm")[0].reset();
+        clearErrors();
+        $("#salModalLabel").text("新增薪资");
+        $("#salModal").modal("show");
+    }
+
+    function openEdit() {
+        var $tr = $(this).closest("tr");
+        EDIT_ID = $tr.attr("uid");
+        clearErrors();
+        var empText = $tr.find(".col-employee").text().trim();
+        $("#id_employee option").each(function () {
+            if ($(this).text().trim() === empText) { $(this).prop("selected", true); }
+        });
+        $("#id_month").val($tr.find(".col-month").text().trim());
+        $("#id_base_salary").val($tr.find(".col-base").text().trim());
+        $("#id_bonus").val($tr.find(".col-bonus").text().trim());
+        $("#id_deduction").val($tr.find(".col-deduction").text().trim());
+        $("#salModalLabel").text("编辑薪资");
+        $("#salModal").modal("show");
+    }
+
+    function doSave() {
+        clearErrors();
+        var url = EDIT_ID ? "/salary/edit/" + EDIT_ID + "/" : "/salary/add/";
+        $.ajax({
+            url: url, type: "post",
+            data: $("#salForm").serialize(),
+            dataType: "JSON",
+            success: function (res) {
+                if (res.status) {
+                    $("#salModal").modal("hide");
+                    location.reload();
+                } else {
+                    showErrors(res);
+                }
+            }
+        });
+    }
+
+    function doDelete() {
+        $.ajax({
+            url: "/salary/delete/" + DELETE_ID + "/", type: "get",
+            dataType: "JSON",
+            success: function (res) {
+                if (res.status) {
+                    $("#deleteModal").modal("hide");
+                    location.reload();
+                } else {
+                    alert(res.error || "删除失败");
+                }
+            }
+        });
+    }
+
+    function showErrors(res) {
+        if (res.errors) {
+            $.each(res.errors, function (field, msg) {
+                $(".error-msg[data-field='" + field + "']").text(msg);
+            });
+        }
+        if (res.error) { alert(res.error); }
+    }
+</script>
+{% endblock %}

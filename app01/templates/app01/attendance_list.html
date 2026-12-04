@@ -1,0 +1,224 @@
+{% extends 'app01/layout.html' %}
+
+{% block content %}
+<div class="panel panel-default">
+    <div class="panel-heading">
+        <form class="form-inline" method="get">
+            <div class="form-group">
+                <input type="text" class="form-control" name="keyword"
+                       value="{{ keyword }}" placeholder="员工姓名">
+            </div>
+            <button type="submit" class="btn btn-primary">搜索</button>
+            <a href="/attendance/list/" class="btn btn-default">重置</a>
+        </form>
+    </div>
+    <div class="panel-body">
+        {% if can_manage %}
+        <button type="button" id="btnAdd" class="btn btn-success" style="margin-bottom:10px;">新增考勤</button>
+        {% endif %}
+        <table class="table table-bordered table-hover">
+            <thead>
+            <tr>
+                <th>ID</th>
+                <th>员工</th>
+                <th>日期</th>
+                <th>上班时间</th>
+                <th>下班时间</th>
+                <th>考勤状态</th>
+                <th>操作</th>
+            </tr>
+            </thead>
+            <tbody id="attTbody">
+            {% for att in attendance_list %}
+            <tr uid="{{ att.id }}">
+                <td>{{ att.id }}</td>
+                <td class="col-employee">{{ att.employee.name }}</td>
+                <td class="col-date">{{ att.date|date:"Y-m-d" }}</td>
+                <td class="col-checkin">{{ att.check_in|default:"" }}</td>
+                <td class="col-checkout">{{ att.check_out|default:"" }}</td>
+                <td>
+                    {% if att.status == 1 %}
+                    <span class="label label-success">按时</span>
+                    {% elif att.status == 2 %}
+                    <span class="label label-warning">迟到</span>
+                    {% elif att.status == 3 %}
+                    <span class="label label-info">早退</span>
+                    {% else %}
+                    <span class="label label-danger">缺勤</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if can_manage %}
+                    <button type="button" class="btn btn-primary btn-sm btn-edit">编辑</button>
+                    <button type="button" class="btn btn-danger btn-sm btn-delete">删除</button>
+                    {% else %}
+                    <span class="text-muted">只读</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="7" class="text-center text-muted">暂无数据</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+
+        {% if page_string %}
+        <nav class="text-center">
+            <ul class="pagination">{{ page_string }}</ul>
+        </nav>
+        {% endif %}
+    </div>
+</div>
+
+<!-- ===== 新增 / 编辑 考勤（共用弹窗） ===== -->
+<div class="modal fade" id="attModal" tabindex="-1" role="dialog" aria-labelledby="attModalLabel">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+                <h4 class="modal-title" id="attModalLabel">新增考勤</h4>
+            </div>
+            <div class="modal-body">
+                <form id="attForm" novalidate>
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label>员工</label>
+                        <select class="form-control" name="employee" id="id_employee">
+                            {% for emp in employee_list %}
+                            <option value="{{ emp.id }}">{{ emp.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="text-danger error-msg" data-field="employee"></span>
+                    </div>
+                    <div class="row">
+                        <div class="col-xs-6">
+                            <div class="form-group">
+                                <label>日期</label>
+                                <input type="date" class="form-control" name="date" id="id_date">
+                                <span class="text-danger error-msg" data-field="date"></span>
+                            </div>
+                        </div>
+                        <div class="col-xs-6">
+                            <div class="form-group">
+                                <label>上班时间</label>
+                                <input type="time" class="form-control" name="check_in" id="id_check_in">
+                                <span class="text-danger error-msg" data-field="check_in"></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>下班时间</label>
+                        <input type="time" class="form-control" name="check_out" id="id_check_out">
+                        <span class="text-danger error-msg" data-field="check_out"></span>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">取 消</button>
+                <button id="btnSave" type="button" class="btn btn-primary">保 存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 删除确认 ===== -->
+<div class="modal fade" id="deleteModal" tabindex="-1" role="dialog" aria-labelledby="deleteModalLabel">
+    <div class="modal-dialog">
+        <div class="alert alert-danger alert-dismissible fade in" role="alert" style="margin:0;">
+            <h4 id="deleteModalLabel">是否确定删除？</h4>
+            <p style="margin: 10px 0;">删除后，该考勤记录不可恢复。</p>
+            <p style="text-align: right;">
+                <button id="btnConfirmDelete" type="button" class="btn btn-danger">确 定</button>
+                <button type="button" class="btn btn-default" data-dismiss="modal">取 消</button>
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    var EDIT_ID, DELETE_ID;
+
+    $(function () {
+        $("#btnAdd").click(openAdd);
+        $("#btnSave").click(doSave);
+        $("#attTbody").on("click", ".btn-edit", openEdit);
+        $("#attTbody").on("click", ".btn-delete", function () {
+            DELETE_ID = $(this).closest("tr").attr("uid");
+            $("#deleteModal").modal("show");
+        });
+        $("#btnConfirmDelete").click(doDelete);
+    });
+
+    function clearErrors() { $(".error-msg").text(""); }
+
+    function openAdd() {
+        EDIT_ID = undefined;
+        $("#attForm")[0].reset();
+        clearErrors();
+        $("#attModalLabel").text("新增考勤");
+        $("#attModal").modal("show");
+    }
+
+    function openEdit() {
+        var $tr = $(this).closest("tr");
+        EDIT_ID = $tr.attr("uid");
+        clearErrors();
+        // 员工按文本匹配回填
+        var empText = $tr.find(".col-employee").text().trim();
+        $("#id_employee option").each(function () {
+            if ($(this).text().trim() === empText) { $(this).prop("selected", true); }
+        });
+        $("#id_date").val($tr.find(".col-date").text().trim());
+        $("#id_check_in").val($tr.find(".col-checkin").text().trim());
+        $("#id_check_out").val($tr.find(".col-checkout").text().trim());
+        $("#attModalLabel").text("编辑考勤");
+        $("#attModal").modal("show");
+    }
+
+    function doSave() {
+        clearErrors();
+        var url = EDIT_ID ? "/attendance/edit/" + EDIT_ID + "/" : "/attendance/add/";
+        $.ajax({
+            url: url, type: "post",
+            data: $("#attForm").serialize(),
+            dataType: "JSON",
+            success: function (res) {
+                if (res.status) {
+                    $("#attModal").modal("hide");
+                    location.reload();
+                } else {
+                    showErrors(res);
+                }
+            }
+        });
+    }
+
+    function doDelete() {
+        $.ajax({
+            url: "/attendance/delete/" + DELETE_ID + "/", type: "get",
+            dataType: "JSON",
+            success: function (res) {
+                if (res.status) {
+                    $("#deleteModal").modal("hide");
+                    location.reload();
+                } else {
+                    alert(res.error || "删除失败");
+                }
+            }
+        });
+    }
+
+    function showErrors(res) {
+        if (res.errors) {
+            $.each(res.errors, function (field, msg) {
+                $(".error-msg[data-field='" + field + "']").text(msg);
+            });
+        }
+        if (res.error) { alert(res.error); }
+    }
+</script>
+{% endblock %}

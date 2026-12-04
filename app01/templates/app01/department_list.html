@@ -1,0 +1,216 @@
+{% extends 'app01/layout.html' %}
+
+{% block content %}
+{% if is_super_scope %}
+<div class="panel panel-default">
+    <div class="panel-heading">
+        <span class="h4">批量导入（Excel）</span>
+    </div>
+    <div class="panel-body">
+        <form method="post" enctype="multipart/form-data" action="/depart/multi/">
+            {% csrf_token %}
+            <div class="form-group">
+                <input type="file" name="exc" class="form-control" accept=".xlsx,.xlsm">
+            </div>
+            <input type="submit" value="上传导入" class="btn btn-info btn-sm">
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<div class="panel panel-default">
+    <div class="panel-heading">
+        <span class="h4">部门列表</span>
+        {% if is_super_scope %}
+        <button type="button" id="btnAdd" class="btn btn-success pull-right">新建部门</button>
+        {% else %}
+        <span class="pull-right text-muted" style="line-height:34px;">仅显示你有权限的部门</span>
+        {% endif %}
+    </div>
+    <div class="panel-body">
+        <table class="table table-bordered table-hover">
+            <thead>
+            <tr>
+                <th>ID</th>
+                <th>名称</th>
+                <th>负责人</th>
+                <th>操作</th>
+            </tr>
+            </thead>
+            <tbody id="departTbody">
+            {% for depart in depart_list %}
+            <tr uid="{{ depart.id }}">
+                <td>{{ depart.id }}</td>
+                <td class="col-title">{{ depart.title }}</td>
+                <td class="col-leader">
+                    {% if depart.leader %}
+                    {{ depart.leader.username }}
+                    {% else %}
+                    -
+                    {% endif %}
+                </td>
+                <td>
+                    {% if can_manage %}
+                    <button type="button" class="btn btn-primary btn-sm btn-edit">编辑</button>
+                    {% endif %}
+                    {% if is_super_scope %}
+                    <button type="button" class="btn btn-danger btn-sm btn-delete">删除</button>
+                    {% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="4" class="text-center text-muted">暂无数据</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ===== 新建 / 编辑 部门（共用弹窗） ===== -->
+<div class="modal fade" id="departModal" tabindex="-1" role="dialog" aria-labelledby="departModalLabel">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+                <h4 class="modal-title" id="departModalLabel">新建部门</h4>
+            </div>
+            <div class="modal-body">
+                <form id="departForm" novalidate>
+                    {% csrf_token %}
+                    <input type="hidden" id="departId" value="">
+                    <div class="form-group">
+                        <label>部门名称</label>
+                        <input type="text" class="form-control" name="title" id="id_title"
+                               placeholder="请输入部门名称">
+                        <span class="text-danger error-msg" data-field="title"></span>
+                    </div>
+                    <div class="form-group">
+                        <label>负责人</label>
+                        <select class="form-control" name="leader_id" id="id_leader_id">
+                            <option value="">------</option>
+                            {% for user in user_list %}
+                            <option value="{{ user.id }}">{{ user.username }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="text-danger error-msg" data-field="leader_id"></span>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">取 消</button>
+                <button id="btnSave" type="button" class="btn btn-primary">保 存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 删除确认 ===== -->
+<div class="modal fade" id="deleteModal" tabindex="-1" role="dialog" aria-labelledby="deleteModalLabel">
+    <div class="modal-dialog">
+        <div class="alert alert-danger alert-dismissible fade in" role="alert" style="margin:0;">
+            <h4 id="deleteModalLabel">是否确定删除？</h4>
+            <p style="margin: 10px 0;">删除后，该部门数据不可恢复。</p>
+            <p style="text-align: right;">
+                <button id="btnConfirmDelete" type="button" class="btn btn-danger">确 定</button>
+                <button type="button" class="btn btn-default" data-dismiss="modal">取 消</button>
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    var EDIT_ID, DELETE_ID;
+
+    $(function () {
+        $("#btnAdd").click(openAdd);
+        $("#btnSave").click(doSave);
+        $("#departTbody").on("click", ".btn-edit", openEdit);
+        $("#departTbody").on("click", ".btn-delete", function () {
+            DELETE_ID = $(this).closest("tr").attr("uid");
+            $("#deleteModal").modal("show");
+        });
+        $("#btnConfirmDelete").click(doDelete);
+    });
+
+    function clearErrors() {
+        $(".error-msg").text("");
+    }
+
+    function openAdd() {
+        EDIT_ID = undefined;
+        $("#departForm")[0].reset();
+        clearErrors();
+        $("#departModalLabel").text("新建部门");
+        $("#departModal").modal("show");
+    }
+
+    function openEdit() {
+        var $tr = $(this).closest("tr");
+        EDIT_ID = $tr.attr("uid");
+        clearErrors();
+        $("#id_title").val($tr.find(".col-title").text().trim());
+
+        // 负责人下拉：匹配文本，找不到则置空
+        var leaderText = $tr.find(".col-leader").text().trim();
+        var matched = false;
+        $("#id_leader_id option").each(function () {
+            if ($(this).text().trim() === leaderText && leaderText !== "-") {
+                $(this).prop("selected", true);
+                matched = true;
+            }
+        });
+        if (!matched) { $("#id_leader_id").val(""); }
+
+        $("#departModalLabel").text("编辑部门");
+        $("#departModal").modal("show");
+    }
+
+    function doSave() {
+        clearErrors();
+        var url = EDIT_ID ? "/depart/edit/" + EDIT_ID + "/" : "/depart/add/";
+        $.ajax({
+            url: url, type: "post",
+            data: $("#departForm").serialize(),
+            dataType: "JSON",
+            success: function (res) {
+                if (res.status) {
+                    $("#departModal").modal("hide");
+                    location.reload();
+                } else {
+                    showErrors(res);
+                }
+            }
+        });
+    }
+
+    function doDelete() {
+        $.ajax({
+            url: "/depart/delete/" + DELETE_ID + "/", type: "get",
+            dataType: "JSON",
+            success: function (res) {
+                if (res.status) {
+                    $("#deleteModal").modal("hide");
+                    location.reload();
+                } else {
+                    alert(res.error || "删除失败");
+                }
+            }
+        });
+    }
+
+    function showErrors(res) {
+        if (res.errors) {
+            $.each(res.errors, function (field, msg) {
+                $(".error-msg[data-field='" + field + "']").text(msg);
+            });
+        }
+        if (res.error) { alert(res.error); }
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,94 @@
+{% extends 'app01/layout.html' %}
+
+{% block title %}文件上传 · 原始方式{% endblock %}
+
+{% block content %}
+<div class="panel panel-default">
+    <div class="panel-heading">
+        <span class="h4">文件上传 · 原始方式</span>
+        <div class="pull-right">
+            <a href="/upload/form/" class="btn btn-default btn-xs">Form 上传</a>
+            <a href="/upload/modal/form/" class="btn btn-default btn-xs">ModelForm 上传</a>
+            <a href="/upload/tt/" class="btn btn-default btn-xs">头像预览</a>
+            <a href="/city/list/" class="btn btn-default btn-xs">城市列表</a>
+        </div>
+    </div>
+    <div class="panel-body">
+        <p class="text-muted">
+            不借助 Form / ModelForm：视图直接 <code>request.FILES.get("avatar")</code> 拿到
+            <code>UploadedFile</code>，再按 <code>chunks()</code> 分块写盘，文件不会一次性读进内存。
+        </p>
+
+        <form method="post" enctype="multipart/form-data" action="/upload/list/"
+              class="form-horizontal" style="max-width:640px;">
+            {% csrf_token %}
+            <div class="form-group">
+                <label class="col-sm-3 control-label">上传人</label>
+                <div class="col-sm-9">
+                    <input type="text" class="form-control" name="username"
+                           placeholder="请输入姓名" maxlength="32" required>
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="col-sm-3 control-label">图片</label>
+                <div class="col-sm-9">
+                    <input type="file" class="form-control" name="avatar" accept="image/*" required>
+                    <span class="text-muted" style="font-size:12px;">支持 jpg / png / gif / webp / bmp，单张不超过 5MB</span>
+                </div>
+            </div>
+            <div class="form-group">
+                <div class="col-sm-offset-3 col-sm-9">
+                    <button type="submit" class="btn btn-primary">上 传</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="panel panel-default">
+    <div class="panel-heading">
+        <span class="h4">已上传文件</span>
+        <span class="text-muted" style="margin-left: 8px;">目录：media/upload/</span>
+        <div class="pull-right">
+            <button type="button" class="btn btn-default btn-xs collapse-toggle"
+                    data-toggle="collapse" data-target="#uploadedFilesBody">
+                <span class="toggle-hint">收起</span>
+                <span class="glyphicon glyphicon-chevron-up toggle-icon"></span>
+            </button>
+        </div>
+    </div>
+    <div id="uploadedFilesBody" class="collapse in">
+    <div class="panel-body">
+        <table class="table table-bordered table-hover">
+            <thead>
+            <tr>
+                <th style="width:90px;">预览</th>
+                <th>文件名</th>
+                <th style="width:120px;">大小(KB)</th>
+                <th style="width:180px;">访问地址</th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for file in files %}
+                <tr>
+                    <td>
+                        <img src="/media/upload/{{ file.name }}" alt="{{ file.name }}"
+                             style="height:56px;max-width:90px;object-fit:cover;">
+                    </td>
+                    <td style="word-break:break-all;">{{ file.name }}</td>
+                    <td>{{ file.size_kb }}</td>
+                    <td>
+                        <a href="/media/upload/{{ file.name }}" target="_blank">打开原图</a>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr>
+                    <td colspan="4" class="text-center text-muted">还没有上传记录</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,201 @@
+{% extends 'app01/layout.html' %}
+
+{% block content %}
+<div class="panel panel-default">
+    <div class="panel-heading">
+        <span class="h4">任务列表</span>
+        <span class="text-muted pull-right" style="line-height:32px;">共 {{ total_count }} 条</span>
+        {% if can_manage %}
+        <button type="button" id="btnAdd" class="btn btn-success btn-sm" style="margin-right:10px;">新建任务</button>
+        {% endif %}
+    </div>
+    <div class="panel-body">
+        <table class="table table-bordered table-hover">
+            <thead>
+            <tr>
+                <th>ID</th>
+                <th>级别</th>
+                <th>标题</th>
+                <th>详情</th>
+                <th>负责人</th>
+                <th>操作</th>
+            </tr>
+            </thead>
+            <tbody id="taskTbody">
+            {% for task in task_list %}
+            <tr uid="{{ task.id }}">
+                <td>{{ task.id }}</td>
+                <td class="col-level">{{ task.level }}</td>
+                <td class="col-title">{{ task.title }}</td>
+                <td class="col-detail">{{ task.detail }}</td>
+                <td class="col-leader">{{ task.leader.username }}</td>
+                <td>
+                    {% if can_manage %}
+                    <button type="button" class="btn btn-primary btn-sm btn-edit">编辑</button>
+                    <button type="button" class="btn btn-danger btn-sm btn-delete">删除</button>
+                    {% else %}
+                    <span class="text-muted">只读</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" class="text-center text-muted">暂无数据</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+
+        {% if page_string %}
+        <div class="text-center">
+            <ul class="pagination" style="margin: 0;">{{ page_string }}</ul>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- ===== 新建 / 编辑 任务（共用弹窗） ===== -->
+<div class="modal fade" id="taskModal" tabindex="-1" role="dialog" aria-labelledby="taskModalLabel">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+                <h4 class="modal-title" id="taskModalLabel">新建任务</h4>
+            </div>
+            <div class="modal-body">
+                <form id="taskForm" novalidate>
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label>级别</label>
+                        <select class="form-control" name="level" id="id_level">
+                            <option value="1">紧急</option>
+                            <option value="2" selected>普通</option>
+                            <option value="3">不急</option>
+                        </select>
+                        <span class="text-danger error-msg" data-field="level"></span>
+                    </div>
+                    <div class="form-group">
+                        <label>标题</label>
+                        <input type="text" class="form-control" name="title" id="id_title">
+                        <span class="text-danger error-msg" data-field="title"></span>
+                    </div>
+                    <div class="form-group">
+                        <label>详情</label>
+                        <textarea class="form-control" name="detail" id="id_detail" rows="4"></textarea>
+                        <span class="text-danger error-msg" data-field="detail"></span>
+                    </div>
+                    <p class="text-muted" style="font-size:12px;">负责人将自动绑定为当前登录账号。</p>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">取 消</button>
+                <button id="btnSave" type="button" class="btn btn-primary">保 存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 删除确认 ===== -->
+<div class="modal fade" id="deleteModal" tabindex="-1" role="dialog" aria-labelledby="deleteModalLabel">
+    <div class="modal-dialog">
+        <div class="alert alert-danger alert-dismissible fade in" role="alert" style="margin:0;">
+            <h4 id="deleteModalLabel">是否确定删除？</h4>
+            <p style="margin: 10px 0;">删除后，该任务不可恢复。</p>
+            <p style="text-align: right;">
+                <button id="btnConfirmDelete" type="button" class="btn btn-danger">确 定</button>
+                <button type="button" class="btn btn-default" data-dismiss="modal">取 消</button>
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    var EDIT_ID, DELETE_ID;
+
+    $(function () {
+        $("#btnAdd").click(openAdd);
+        $("#btnSave").click(doSave);
+        $("#taskTbody").on("click", ".btn-edit", openEdit);
+        $("#taskTbody").on("click", ".btn-delete", function () {
+            DELETE_ID = $(this).closest("tr").attr("uid");
+            $("#deleteModal").modal("show");
+        });
+        $("#btnConfirmDelete").click(doDelete);
+    });
+
+    function clearErrors() { $(".error-msg").text(""); }
+
+    function openAdd() {
+        EDIT_ID = undefined;
+        $("#taskForm")[0].reset();
+        clearErrors();
+        $("#taskModalLabel").text("新建任务");
+        $("#taskModal").modal("show");
+    }
+
+    function openEdit() {
+        var $tr = $(this).closest("tr");
+        EDIT_ID = $tr.attr("uid");
+        clearErrors();
+        $.ajax({
+            url: "/task/detail/" + EDIT_ID + "/", type: "get",
+            dataType: "JSON",
+            success: function (res) {
+                if (res.status) {
+                    $("#id_level").val(res.data.level);
+                    $("#id_title").val(res.data.title);
+                    $("#id_detail").val(res.data.detail);
+                    $("#taskModalLabel").text("编辑任务");
+                    $("#taskModal").modal("show");
+                } else {
+                    alert(res.error || "任务不存在");
+                }
+            }
+        });
+    }
+
+    function doSave() {
+        clearErrors();
+        var url = EDIT_ID ? "/task/edit/" + EDIT_ID + "/" : "/task/add/ajax/";
+        $.ajax({
+            url: url, type: "post",
+            data: $("#taskForm").serialize(),
+            dataType: "JSON",
+            success: function (res) {
+                if (res.status) {
+                    $("#taskModal").modal("hide");
+                    location.reload();
+                } else {
+                    showErrors(res);
+                }
+            }
+        });
+    }
+
+    function doDelete() {
+        $.ajax({
+            url: "/task/delete/" + DELETE_ID + "/", type: "get",
+            dataType: "JSON",
+            success: function (res) {
+                if (res.status) {
+                    $("#deleteModal").modal("hide");
+                    location.reload();
+                } else {
+                    alert(res.error || "删除失败");
+                }
+            }
+        });
+    }
+
+    function showErrors(res) {
+        if (res.errors) {
+            $.each(res.errors, function (field, msg) {
+                $(".error-msg[data-field='" + field + "']").text(msg);
+            });
+        }
+        if (res.error) { alert(res.error); }
+    }
+</script>
+{% endblock %}

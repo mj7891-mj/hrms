@@ -1,0 +1,91 @@
+{% extends 'app01/layout.html' %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<div class="panel panel-default">
+    <div class="panel-heading">
+        <span class="h4">{{ title }}</span>
+        <div class="pull-right">
+            <a href="/upload/list/" class="btn btn-default btn-xs">原始上传</a>
+            <a href="/upload/form/" class="btn btn-default btn-xs">Form 上传</a>
+            <a href="/upload/modal/form/" class="btn btn-default btn-xs">ModelForm 上传</a>
+            <a href="/upload/tt/" class="btn btn-default btn-xs">头像预览</a>
+            <a href="/city/list/" class="btn btn-default btn-xs">城市列表</a>
+        </div>
+    </div>
+    <div class="panel-body">
+        <p class="text-muted">
+            上传三要素：<code>method="post"</code>、<code>enctype="multipart/form-data"</code>、
+            控件必须带 <code>name</code>；否则后端 <code>request.FILES</code> 拿不到文件。
+        </p>
+
+        <form method="post" enctype="multipart/form-data" class="form-horizontal"
+              style="max-width:640px;" novalidate>
+            {% csrf_token %}
+            {% for field in form %}
+                <div class="form-group">
+                    <label class="col-sm-3 control-label">{{ field.label }}</label>
+                    <div class="col-sm-9">
+                        {{ field }}
+                        <span class="text-danger" style="font-size:12px;">{{ field.errors.0 }}</span>
+                    </div>
+                </div>
+            {% endfor %}
+            <div class="form-group">
+                <div class="col-sm-offset-3 col-sm-9">
+                    <button type="submit" class="btn btn-primary">提 交</button>
+                    <a href="/upload/list/" class="btn btn-default">返 回</a>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if bosses %}
+<div class="panel panel-default">
+    <div class="panel-heading">
+        <span class="h4">Boss 记录（最近 10 条）</span>
+        <span class="text-muted" style="margin-left: 8px;">文件在 media/boss/，库里只存路径</span>
+        <div class="pull-right">
+            <button type="button" class="btn btn-default btn-xs collapse-toggle"
+                    data-toggle="collapse" data-target="#bossRecordsBody">
+                <span class="toggle-hint">收起</span>
+                <span class="glyphicon glyphicon-chevron-up toggle-icon"></span>
+            </button>
+        </div>
+    </div>
+    <div id="bossRecordsBody" class="collapse in">
+    <div class="panel-body">
+        <table class="table table-bordered table-hover">
+            <thead>
+            <tr>
+                <th style="width:90px;">头像</th>
+                <th>姓名</th>
+                <th>年龄</th>
+                <th>数据库里的 img 字段</th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for boss in bosses %}
+                <tr>
+                    <td>
+                        <img src="/media/{{ boss.img }}" alt="{{ boss.name }}"
+                             style="height:56px;max-width:90px;object-fit:cover;">
+                    </td>
+                    <td>{{ boss.name }}</td>
+                    <td>{{ boss.age }}</td>
+                    <td class="text-muted" style="word-break:break-all;">{{ boss.img }}</td>
+                </tr>
+            {% empty %}
+                <tr>
+                    <td colspan="4" class="text-center text-muted">还没有记录</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,297 @@
+{% extends 'app01/layout.html' %}
+
+{% block content %}
+<div class="panel panel-default">
+    <div class="panel-heading">
+        <form class="form-inline" method="get">
+            <div class="form-group">
+                <input type="text" class="form-control" name="keyword"
+                       value="{{ keyword }}" placeholder="员工姓名">
+            </div>
+            <div class="form-group">
+                <select class="form-control" name="depart_id">
+                    <option value="">全部部门</option>
+                    {% for depart in depart_list %}
+                    <option value="{{ depart.id }}"
+                        {% if depart_id == depart.id %}selected{% endif %}>
+                        {{ depart.title }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary">搜索</button>
+            <a href="/employee/list/" class="btn btn-default">重置</a>
+        </form>
+    </div>
+    <div class="panel-body">
+        {% if can_manage %}
+        <button type="button" id="btnAdd" class="btn btn-success" style="margin-bottom:10px;">新建员工</button>
+        {% else %}
+        <div class="alert alert-info" style="margin-bottom:10px;">
+            普通员工只能查看自己的档案信息，新增/修改/删除请联系部门管理员。
+        </div>
+        {% endif %}
+        <table class="table table-bordered table-hover">
+            <thead>
+            <tr>
+                <th>ID</th>
+                <th>头像</th>
+                <th>姓名</th>
+                <th>年龄</th>
+                <th>性别</th>
+                <th>余额</th>
+                <th>入职时间</th>
+                <th>手机号</th>
+                <th>部门</th>
+                <th>操作</th>
+            </tr>
+            </thead>
+            <tbody id="empTbody">
+            {% for emp in employee_list %}
+            <tr uid="{{ emp.id }}">
+                <td>{{ emp.id }}</td>
+                <td>
+                    {% if emp.avatar %}
+                    <img src="{{ emp.avatar.url }}" style="width:40px;height:40px;border-radius:50%;">
+                    {% else %}
+                    <span class="text-muted">-</span>
+                    {% endif %}
+                </td>
+                <td class="col-name">{{ emp.name }}</td>
+                <td class="col-age">{{ emp.age }}</td>
+                <td class="col-gender">{{ emp.gender }}</td>
+                <td class="col-balance">{{ emp.balance }}</td>
+                <td class="col-entry">{{ emp.entry_date|date:"Y-m-d" }}</td>
+                <td class="col-mobile">{{ emp.mobile }}</td>
+                <td class="col-depart">{{ emp.depart_id }}</td>
+                <td>
+                    {% if can_manage %}
+                    <button type="button" class="btn btn-primary btn-sm btn-edit">编辑</button>
+                    <button type="button" class="btn btn-danger btn-sm btn-delete">删除</button>
+                    {% else %}
+                    <span class="text-muted">只读</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="10" class="text-center text-muted">暂无数据</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+
+        <!-- 自定义分页：保留搜索条件 -->
+        {% if page_string %}
+        <nav class="text-center">
+            <ul class="pagination">
+                {{ page_string }}
+            </ul>
+        </nav>
+        {% endif %}
+    </div>
+</div>
+
+<!-- ===== 新建 / 编辑 员工（共用弹窗，含头像上传） ===== -->
+<div class="modal fade" id="empModal" tabindex="-1" role="dialog" aria-labelledby="empModalLabel">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+                <h4 class="modal-title" id="empModalLabel">新建员工</h4>
+            </div>
+            <div class="modal-body">
+                <form id="empForm" novalidate enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <input type="hidden" id="empId" value="">
+                    <div class="row">
+                        <div class="col-xs-6">
+                            <div class="form-group">
+                                <label>姓名</label>
+                                <input type="text" class="form-control" name="name" id="id_name">
+                                <span class="text-danger error-msg" data-field="name"></span>
+                            </div>
+                        </div>
+                        <div class="col-xs-6">
+                            <div class="form-group">
+                                <label>年龄</label>
+                                <input type="number" class="form-control" name="age" id="id_age">
+                                <span class="text-danger error-msg" data-field="age"></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-xs-6">
+                            <div class="form-group">
+                                <label>性别</label>
+                                <select class="form-control" name="gender" id="id_gender">
+                                    <option value="1">男</option>
+                                    <option value="2">女</option>
+                                </select>
+                                <span class="text-danger error-msg" data-field="gender"></span>
+                            </div>
+                        </div>
+                        <div class="col-xs-6">
+                            <div class="form-group">
+                                <label>账户余额</label>
+                                <input type="number" step="0.01" class="form-control" name="balance" id="id_balance">
+                                <span class="text-danger error-msg" data-field="balance"></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-xs-6">
+                            <div class="form-group">
+                                <label>入职时间</label>
+                                <input type="date" class="form-control" name="entry_date" id="id_entry_date">
+                                <span class="text-danger error-msg" data-field="entry_date"></span>
+                            </div>
+                        </div>
+                        <div class="col-xs-6">
+                            <div class="form-group">
+                                <label>手机号</label>
+                                <input type="text" class="form-control" name="mobile" id="id_mobile">
+                                <span class="text-danger error-msg" data-field="mobile"></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>所属部门</label>
+                        <select class="form-control" name="depart" id="id_depart">
+                            {% for depart in depart_list %}
+                            <option value="{{ depart.id }}">{{ depart.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="text-danger error-msg" data-field="depart"></span>
+                    </div>
+                    <div class="form-group">
+                        <label>头像</label>
+                        <input type="file" class="form-control" name="avatar" id="id_avatar" accept="image/*">
+                        <span class="text-danger error-msg" data-field="avatar"></span>
+                        <div id="avatarPreview" style="margin-top:8px;"></div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">取 消</button>
+                <button id="btnSave" type="button" class="btn btn-primary">保 存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 删除确认 ===== -->
+<div class="modal fade" id="deleteModal" tabindex="-1" role="dialog" aria-labelledby="deleteModalLabel">
+    <div class="modal-dialog">
+        <div class="alert alert-danger alert-dismissible fade in" role="alert" style="margin:0;">
+            <h4 id="deleteModalLabel">是否确定删除？</h4>
+            <p style="margin: 10px 0;">删除后，该员工档案不可恢复。</p>
+            <p style="text-align: right;">
+                <button id="btnConfirmDelete" type="button" class="btn btn-danger">确 定</button>
+                <button type="button" class="btn btn-default" data-dismiss="modal">取 消</button>
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    var EDIT_ID, DELETE_ID;
+
+    $(function () {
+        $("#btnAdd").click(openAdd);
+        $("#btnSave").click(doSave);
+        $("#empTbody").on("click", ".btn-edit", openEdit);
+        $("#empTbody").on("click", ".btn-delete", function () {
+            DELETE_ID = $(this).closest("tr").attr("uid");
+            $("#deleteModal").modal("show");
+        });
+        $("#btnConfirmDelete").click(doDelete);
+        // 选图后本地预览（FileReader，预览不等于上传）
+        $("#id_avatar").on("change", function () {
+            var file = this.files[0];
+            if (!file) { $("#avatarPreview").html(""); return; }
+            var reader = new FileReader();
+            reader.onload = function (e) {
+                $("#avatarPreview").html(
+                    '<img src="' + e.target.result + '" style="width:60px;height:60px;border-radius:50%;object-fit:cover;">'
+                );
+            };
+            reader.readAsDataURL(file);
+        });
+    });
+
+    function clearErrors() { $(".error-msg").text(""); }
+
+    function openAdd() {
+        EDIT_ID = undefined;
+        $("#empForm")[0].reset();
+        $("#avatarPreview").html("");
+        clearErrors();
+        $("#empModalLabel").text("新建员工");
+        $("#empModal").modal("show");
+    }
+
+    function openEdit() {
+        var $tr = $(this).closest("tr");
+        EDIT_ID = $tr.attr("uid");
+        clearErrors();
+        $("#id_name").val($tr.find(".col-name").text().trim());
+        $("#id_age").val($tr.find(".col-age").text().trim());
+        $("#id_gender").val($tr.find(".col-gender").text().trim());
+        $("#id_balance").val($tr.find(".col-balance").text().trim());
+        $("#id_entry_date").val($tr.find(".col-entry").text().trim());
+        $("#id_mobile").val($tr.find(".col-mobile").text().trim());
+        $("#id_depart").val($tr.find(".col-depart").text().trim());
+        $("#avatarPreview").html($tr.find("img").clone().attr("style", "width:60px;height:60px;border-radius:50%;object-fit:cover;"));
+        $("#empModalLabel").text("编辑员工");
+        $("#empModal").modal("show");
+    }
+
+    function doSave() {
+        clearErrors();
+        var url = EDIT_ID ? "/employee/edit/" + EDIT_ID + "/" : "/employee/add/";
+        // 头像为文件，必须用 FormData 异步提交，不能用 serialize
+        var formData = new FormData($("#empForm")[0]);
+        $.ajax({
+            url: url, type: "post",
+            data: formData,
+            processData: false, contentType: false,
+            dataType: "JSON",
+            success: function (res) {
+                if (res.status) {
+                    $("#empModal").modal("hide");
+                    location.reload();
+                } else {
+                    showErrors(res);
+                }
+            }
+        });
+    }
+
+    function doDelete() {
+        $.ajax({
+            url: "/employee/delete/" + DELETE_ID + "/", type: "get",
+            dataType: "JSON",
+            success: function (res) {
+                if (res.status) {
+                    $("#deleteModal").modal("hide");
+                    location.reload();
+                } else {
+                    alert(res.error || "删除失败");
+                }
+            }
+        });
+    }
+
+    function showErrors(res) {
+        if (res.errors) {
+            $.each(res.errors, function (field, msg) {
+                $(".error-msg[data-field='" + field + "']").text(msg);
+            });
+        }
+        if (res.error) { alert(res.error); }
+    }
+</script>
+{% endblock %}

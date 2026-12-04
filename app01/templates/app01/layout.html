@@ -1,0 +1,108 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>{% block title %}企业员工管理系统{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'plugins/bootstrap-3.4.1/css/bootstrap.min.css' %}">
+    <link rel="stylesheet" href="{% static 'css/layout.css' %}">
+    {% block css %}{% endblock %}
+</head>
+<body>
+<!-- 顶部导航栏：菜单由 context_processor 按角色生成（超管=全部，管理员=本部门，员工=我的） -->
+<nav class="navbar navbar-inverse navbar-static-top hrms-navbar">
+    <div class="container-fluid">
+        <ul class="nav navbar-nav">
+            {% for item in nav_items %}
+                {% if item.type == "link" %}
+                <li {% if item.active %}class="active"{% endif %}>
+                    <a href="{{ item.url }}">{{ item.title }}</a>
+                </li>
+                {% else %}
+                <li class="dropdown {% if item.active %}active{% endif %}">
+                    <a href="#" class="dropdown-toggle" data-toggle="dropdown">
+                        {{ item.title }} <span class="caret"></span>
+                    </a>
+                    <ul class="dropdown-menu">
+                        {% for child in item.children %}
+                        <li><a href="{{ child.url }}">{{ child.title }}</a></li>
+                        {% endfor %}
+                    </ul>
+                </li>
+                {% endif %}
+            {% endfor %}
+        </ul>
+        <!-- 右侧用户下拉 -->
+        <ul class="nav navbar-nav navbar-right">
+            <li>
+                <a href="/home/" title="{{ scope_label }}">
+                    <span class="label label-{% if is_super_scope %}danger{% elif is_dept_scope %}warning{% else %}info{% endif %}">
+                        {% if is_super_scope %}超级管理员{% elif is_dept_scope %}部门管理员{% else %}普通员工{% endif %}
+                    </span>
+                    {{ request.session.user_name }}
+                </a>
+            </li>
+            <li class="dropdown">
+                <a href="#" class="dropdown-toggle" data-toggle="dropdown">
+                    账号 <span class="caret"></span>
+                </a>
+                <ul class="dropdown-menu">
+                    <li><a href="/home/">我的首页</a></li>
+                    <li class="divider"></li>
+                    <li><a href="/logout/">注销登录</a></li>
+                </ul>
+            </li>
+        </ul>
+    </div>
+</nav>
+
+<!-- 操作结果提示（如"最后一个超级管理员不能删除"） -->
+{% if messages %}
+<div class="container-fluid" style="margin-top:12px;">
+    {% for message in messages %}
+    <div class="alert alert-{% if message.tags == 'error' %}danger{% elif message.tags == 'success' %}success{% else %}warning{% endif %} alert-dismissible">
+        <button type="button" class="close" data-dismiss="alert">&times;</button>
+        {{ message }}
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<div class="container-fluid hrms-content">
+    {% block content %}{% endblock %}
+</div>
+
+<script src="{% static 'js/jquery-3.6.0.min.js' %}"></script>
+<script src="{% static 'plugins/bootstrap-3.4.1/js/bootstrap.min.js' %}"></script>
+
+<script>
+    // 通用折叠面板：给带 .collapse-toggle 的按钮/标题绑定“收起 ⇄ 展开”文字与箭头方向
+    $(function () {
+        $(".collapse-toggle").each(function () {
+            var $toggle = $(this);
+            var $target = $($toggle.attr("data-target"));
+            if (!$target.length) { return; }
+
+            function sync() {
+                var isOpen = $target.hasClass("in");          // 展开时带上 in
+                $toggle.find(".toggle-hint").text(isOpen ? "收起" : "展开");
+                $toggle.find(".toggle-icon")
+                    .toggleClass("glyphicon-chevron-up", isOpen)
+                    .toggleClass("glyphicon-chevron-down", !isOpen);
+            }
+
+            // Bootstrap 折叠动画结束后再同步状态，避免文字与画面不同步
+            $target.on("shown.bs.collapse hidden.bs.collapse", sync);
+            sync();
+        });
+    });
+</script>
+
+<!-- 全局 AI 浮窗：除智能助手工作台外，每个页面右下角都挂着 -->
+{% if request.path != '/ai/assistant/' %}
+{% include "app01/_ai_widget.html" %}
+{% endif %}
+
+{% block js %}{% endblock %}
+</body>
+</html>

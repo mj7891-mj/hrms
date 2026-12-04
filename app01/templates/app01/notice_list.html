@@ -1,0 +1,237 @@
+{% extends 'app01/layout.html' %}
+
+{% block content %}
+<div class="panel panel-default">
+    <div class="panel-heading">
+        <form class="form-inline" method="get">
+            <div class="form-group">
+                <input type="text" class="form-control" name="keyword"
+                       value="{{ keyword }}" placeholder="公告标题">
+            </div>
+            <button type="submit" class="btn btn-primary">搜索</button>
+            <a href="/notice/list/" class="btn btn-default">重置</a>
+        </form>
+    </div>
+    <div class="panel-body">
+        {% if can_manage %}
+        <button type="button" id="btnAdd" class="btn btn-success" style="margin-bottom:10px;">发布公告</button>
+        {% else %}
+        <div class="alert alert-info" style="margin-bottom:10px;">公告为全员可读，发布/编辑/删除仅管理员可用。</div>
+        {% endif %}
+        <table class="table table-bordered table-hover">
+            <thead>
+            <tr>
+                <th>ID</th>
+                <th>标题</th>
+                <th>内容</th>
+                <th>发布人</th>
+                <th>发布时间</th>
+                <th>置顶</th>
+                <th>操作</th>
+            </tr>
+            </thead>
+            <tbody id="noticeTbody">
+            {% for notice in notice_list %}
+            <tr uid="{{ notice.id }}" {% if notice.is_top %}class="warning"{% endif %}>
+                <td>{{ notice.id }}</td>
+                <td class="col-title">{{ notice.title }}</td>
+                <td style="max-width:250px;" class="col-content">{{ notice.content|truncatechars:30 }}</td>
+                <td>{{ notice.publisher.username }}</td>
+                <td>{{ notice.publish_time|date:"Y-m-d H:i" }}</td>
+                <td>
+                    {% if can_manage %}
+                    <button type="button" class="btn btn-xs btn-top">
+                        {% if notice.is_top %}
+                        <span class="label label-danger">已置顶</span>
+                        {% else %}
+                        <span class="label label-default">未置顶</span>
+                        {% endif %}
+                    </button>
+                    {% else %}
+                    {% if notice.is_top %}
+                    <span class="label label-danger">已置顶</span>
+                    {% else %}
+                    <span class="label label-default">未置顶</span>
+                    {% endif %}
+                    {% endif %}
+                </td>
+                <td>
+                    {% if can_manage %}
+                    <button type="button" class="btn btn-primary btn-sm btn-edit">编辑</button>
+                    <button type="button" class="btn btn-danger btn-sm btn-delete">删除</button>
+                    {% else %}
+                    <span class="text-muted">只读</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="7" class="text-center text-muted">暂无数据</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+
+        {% if page_string %}
+        <nav class="text-center">
+            <ul class="pagination">{{ page_string }}</ul>
+        </nav>
+        {% endif %}
+    </div>
+</div>
+
+<!-- ===== 发布 / 编辑 公告（共用弹窗） ===== -->
+<div class="modal fade" id="noticeModal" tabindex="-1" role="dialog" aria-labelledby="noticeModalLabel">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+                <h4 class="modal-title" id="noticeModalLabel">发布公告</h4>
+            </div>
+            <div class="modal-body">
+                <form id="noticeForm" novalidate>
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label>标题</label>
+                        <input type="text" class="form-control" name="title" id="id_title">
+                        <span class="text-danger error-msg" data-field="title"></span>
+                    </div>
+                    <div class="form-group">
+                        <label>内容</label>
+                        <textarea class="form-control" name="content" id="id_content" rows="5"></textarea>
+                        <span class="text-danger error-msg" data-field="content"></span>
+                    </div>
+                    {% if can_manage %}
+                    <div class="checkbox">
+                        <label>
+                            <input type="checkbox" name="is_top" id="id_is_top"> 置顶
+                        </label>
+                    </div>
+                    {% endif %}
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">取 消</button>
+                <button id="btnSave" type="button" class="btn btn-primary">保 存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 删除确认 ===== -->
+<div class="modal fade" id="deleteModal" tabindex="-1" role="dialog" aria-labelledby="deleteModalLabel">
+    <div class="modal-dialog">
+        <div class="alert alert-danger alert-dismissible fade in" role="alert" style="margin:0;">
+            <h4 id="deleteModalLabel">是否确定删除？</h4>
+            <p style="margin: 10px 0;">删除后，该公告不可恢复。</p>
+            <p style="text-align: right;">
+                <button id="btnConfirmDelete" type="button" class="btn btn-danger">确 定</button>
+                <button type="button" class="btn btn-default" data-dismiss="modal">取 消</button>
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block js %}
+<script>
+    var EDIT_ID, DELETE_ID;
+
+    $(function () {
+        $("#btnAdd").click(openAdd);
+        $("#btnSave").click(doSave);
+        $("#noticeTbody").on("click", ".btn-edit", openEdit);
+        $("#noticeTbody").on("click", ".btn-delete", function () {
+            DELETE_ID = $(this).closest("tr").attr("uid");
+            $("#deleteModal").modal("show");
+        });
+        $("#noticeTbody").on("click", ".btn-top", doTop);
+        $("#btnConfirmDelete").click(doDelete);
+    });
+
+    function clearErrors() { $(".error-msg").text(""); }
+
+    function openAdd() {
+        EDIT_ID = undefined;
+        $("#noticeForm")[0].reset();
+        clearErrors();
+        $("#noticeModalLabel").text("发布公告");
+        $("#noticeModal").modal("show");
+    }
+
+    function openEdit() {
+        var $tr = $(this).closest("tr");
+        EDIT_ID = $tr.attr("uid");
+        clearErrors();
+        $.ajax({
+            url: "/notice/detail/" + EDIT_ID + "/", type: "get",
+            dataType: "JSON",
+            success: function (res) {
+                if (res.status) {
+                    $("#id_title").val(res.data.title);
+                    $("#id_content").val(res.data.content);
+                    $("#id_is_top").prop("checked", res.data.is_top);
+                    $("#noticeModalLabel").text("编辑公告");
+                    $("#noticeModal").modal("show");
+                } else {
+                    alert(res.error || "公告不存在");
+                }
+            }
+        });
+    }
+
+    function doSave() {
+        clearErrors();
+        var url = EDIT_ID ? "/notice/edit/" + EDIT_ID + "/" : "/notice/add/";
+        $.ajax({
+            url: url, type: "post",
+            data: $("#noticeForm").serialize(),
+            dataType: "JSON",
+            success: function (res) {
+                if (res.status) {
+                    $("#noticeModal").modal("hide");
+                    location.reload();
+                } else {
+                    showErrors(res);
+                }
+            }
+        });
+    }
+
+    function doTop() {
+        var uid = $(this).closest("tr").attr("uid");
+        $.ajax({
+            url: "/notice/top/" + uid + "/", type: "get",
+            dataType: "JSON",
+            success: function (res) {
+                if (res.status) { location.reload(); }
+                else { alert(res.error || "操作失败"); }
+            }
+        });
+    }
+
+    function doDelete() {
+        $.ajax({
+            url: "/notice/delete/" + DELETE_ID + "/", type: "get",
+            dataType: "JSON",
+            success: function (res) {
+                if (res.status) {
+                    $("#deleteModal").modal("hide");
+                    location.reload();
+                } else {
+                    alert(res.error || "删除失败");
+                }
+            }
+        });
+    }
+
+    function showErrors(res) {
+        if (res.errors) {
+            $.each(res.errors, function (field, msg) {
+                $(".error-msg[data-field='" + field + "']").text(msg);
+            });
+        }
+        if (res.error) { alert(res.error); }
+    }
+</script>
+{% endblock %}

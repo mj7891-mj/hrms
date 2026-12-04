@@ -1,0 +1,15 @@
+# 虚拟环境与本地产物
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# 大模型密钥（禁止提交）
+.env
+
+# 运行产物
+db.sqlite3
+static_collect/
+media/avatar/
+.idea/
